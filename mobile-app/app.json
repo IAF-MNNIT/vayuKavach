@@ -1,0 +1,50 @@
+{
+  "expo": {
+    "name": "IAF Road Safety",
+    "slug": "iaf-road-safety",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#0B192C",
+    "splash": {
+      "backgroundColor": "#0B192C",
+      "resizeMode": "contain"
+    },
+    "android": {
+      "package": "in.gov.iaf.roadsafety",
+      "versionCode": 1,
+      "permissions": [
+        "CAMERA",
+        "READ_MEDIA_IMAGES",
+        "VIBRATE",
+        "INTERNET"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#00308F"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "in.gov.iaf.roadsafety",
+      "supportsTablet": false
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach a photo of the accident scene.",
+          "cameraPermission": "Take a photo of the accident scene."
+        }
+      ],
+      "expo-font",
+      "./plugins/withReleaseSigning"
+    ]
+  }
+}

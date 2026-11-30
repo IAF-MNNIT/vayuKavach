@@ -1,0 +1,17 @@
+{
+  "name": "iaf-backend-node",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Express API bridging the IAF React Native app and the Java analytics engine",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "reset-data": "node src/server.js --reset-only"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}

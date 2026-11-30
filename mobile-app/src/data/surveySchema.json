@@ -1,0 +1,151 @@
+{
+  "meta": {
+    "code": "RTA-26",
+    "title": "A questionnaire for two-wheeler and four-wheeler drivers to arrive at cause of increasing Road traffic accidents outside AF Campus",
+    "shortTitle": "Road Traffic Accident Causes Survey",
+    "purpose": "To understand the main causes of increasing road traffic accidents especially outside the Campus/ While on leave from the perspective of two-wheeler and four-wheeler drivers.",
+    "confidentiality": "Your responses will be used only for research/road-safety analysis.",
+    "instructions": "Please tick one option unless stated otherwise.",
+    "mandatoryNote": "Responses are connected to your account. An asterisk (*) indicates mandatory questions.",
+    "source": "Transcribed from 8 survey images (WhatsApp Image 2026-11-19 at 6.09.57-6.09.59 PM). The 'Personnel Assignment' section comes from the Stitch UI and is not part of the paper form."
+  },
+  "scales": {
+    "contribution": {
+      "id": "contribution",
+      "label": "Scale: 1 = Not a cause, 2 = Minor cause, 3 = Moderate cause, 4 = Major cause, 5 = Very major cause",
+      "points": [
+        { "value": 1, "label": "Not a cause" },
+        { "value": 2, "label": "Minor cause" },
+        { "value": 3, "label": "Moderate cause" },
+        { "value": 4, "label": "Major cause" },
+        { "value": 5, "label": "Very major cause" }
+      ]
+    },
+    "frequency": {
+      "id": "frequency",
+      "label": "Scale: 1 = Always, 2 = Most of the Time, 3 = Sometimes, 4 = Rarely, 5 = Never",
+      "points": [
+        { "value": 1, "label": "Always" },
+        { "value": 2, "label": "Most of the Time" },
+        { "value": 3, "label": "Sometimes" },
+        { "value": 4, "label": "Rarely" },
+        { "value": 5, "label": "Never" }
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "profile",
+      "title": "Driver Profile",
+      "subtitle": "Personnel assignment and Q1–Q5",
+      "questions": [
+        {
+          "id": "rank", "number": "", "type": "select", "required": true, "source": "stitch-ui",
+          "text": "Rank",
+          "options": ["Air Commodore", "Group Captain", "Wing Commander", "Squadron Leader", "Flight Lieutenant", "Flying Officer", "Master Warrant Officer", "Warrant Officer", "Junior Warrant Officer", "Sergeant", "Corporal", "Leading Aircraftsman", "Aircraftsman", "Agniveervayu"],
+          "groups": {
+            "Officers": ["Air Commodore", "Group Captain", "Wing Commander", "Squadron Leader", "Flight Lieutenant", "Flying Officer"],
+            "Airmen": ["Master Warrant Officer", "Warrant Officer", "Junior Warrant Officer", "Sergeant", "Corporal", "Leading Aircraftsman", "Aircraftsman", "Agniveervayu"]
+          }
+        },
+        {
+          "id": "command", "number": "", "type": "select", "required": true, "source": "stitch-ui",
+          "text": "Unit / Command",
+          "options": ["WAC", "SWAC", "CAC", "EAC", "SAC", "TC", "MC"],
+          "optionLabels": {
+            "WAC": "Western Air Command", "SWAC": "South Western Air Command", "CAC": "Central Air Command",
+            "EAC": "Eastern Air Command", "SAC": "Southern Air Command", "TC": "Training Command", "MC": "Maintenance Command"
+          }
+        },
+        { "id": "q1", "number": "1", "type": "single", "required": true, "text": "Do you hold a valid driving license?", "options": ["YES", "NO"] },
+        { "id": "q2", "number": "2", "type": "single", "required": true, "text": "Vehicle type you mainly drive.", "options": ["TWO WHEELER", "FOUR WHEELER", "BOTH"] },
+        { "id": "q3", "number": "3", "type": "single", "required": true, "text": "Age Group.", "options": ["18-25", "26-35", "36-45", "46-55", "Above 55"], "ordinal": true },
+        { "id": "q4", "number": "4", "type": "single", "required": true, "text": "Gender.", "options": ["Male", "Female"] },
+        { "id": "q5", "number": "5", "type": "single", "required": true, "text": "Driving Experience.", "options": ["Less than 5 Year", "6-15 Years", "More than 15 Years"], "ordinal": true }
+      ]
+    },
+    {
+      "id": "behaviour",
+      "title": "Behavioural Factors",
+      "subtitle": "Q6.1–6.16",
+      "questions": [
+        {
+          "id": "q6", "number": "6", "type": "likertGroup", "required": true, "scale": "contribution",
+          "text": "Rate the following factors (6.1 to 6.16), How strongly each factor contributes to increase in road accidents:",
+          "items": [
+            { "id": "q6_1", "number": "6.1", "text": "Over Speeding", "short": "Over-speeding", "required": false },
+            { "id": "q6_2", "number": "6.2", "text": "Rash or Aggressive driving", "short": "Rash driving", "required": true },
+            { "id": "q6_3", "number": "6.3", "text": "Wrong side driving", "short": "Wrong side", "required": true },
+            { "id": "q6_4", "number": "6.4", "text": "Jumping red lights", "short": "Red-light jumping", "required": true },
+            { "id": "q6_5", "number": "6.5", "text": "Not maintaining lane discipline", "short": "Lane indiscipline", "required": true },
+            { "id": "q6_6", "number": "6.6", "text": "Dangerous overtaking", "short": "Dangerous overtaking", "required": true },
+            { "id": "q6_7", "number": "6.7", "text": "Following another vehicle too closely", "short": "Tailgating", "required": true },
+            { "id": "q6_8", "number": "6.8", "text": "Not giving indicators before turning", "short": "No indicators", "required": true },
+            { "id": "q6_9", "number": "6.9", "text": "Using a mobile phone while driving", "short": "Mobile phone use", "required": true },
+            { "id": "q6_10", "number": "6.10", "text": "Driving after consuming alcohol", "short": "Drunk driving", "required": true },
+            { "id": "q6_11", "number": "6.11", "text": "Driving after taking medicines or drugs that cause drowsiness", "short": "Drowsy medication", "required": true },
+            { "id": "q6_12", "number": "6.12", "text": "Driving when tired or sleepy", "short": "Fatigue", "required": true },
+            { "id": "q6_13", "number": "6.13", "text": "Lack of knowledge of traffic rules/signs", "short": "Rules knowledge", "required": true },
+            { "id": "q6_14", "number": "6.14", "text": "Lack of driving skill or training", "short": "Skill / training", "required": true },
+            { "id": "q6_15", "number": "6.15", "text": "Pressure to reach a destination quickly", "short": "Time pressure", "required": true },
+            { "id": "q6_16", "number": "6.16", "text": "Improper parking practices", "short": "Improper parking", "required": true }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "habits",
+      "title": "Safety Habits",
+      "subtitle": "Q7–Q16 · Inside vs Outside Campus",
+      "questions": [
+        { "id": "q7", "number": "7", "type": "likert", "required": true, "scale": "frequency", "location": "Inside Campus", "subject": "Self", "safeWhen": "low", "pairWith": "q8", "text": "How often do you wear a helmet/ seat belt while riding/ driving a two-wheeler/ four-wheeler?" },
+        { "id": "q8", "number": "8", "type": "likert", "required": true, "scale": "frequency", "location": "Outside Campus", "subject": "Self", "safeWhen": "low", "pairWith": "q7", "text": "How often do you wear a helmet/ seat belt while riding/ driving a two-wheeler/ four-wheeler?" },
+        { "id": "q9", "number": "9", "type": "likert", "required": true, "scale": "frequency", "location": "Inside Campus", "subject": "Pillion Rider/ Co-Passenger", "safeWhen": "low", "pairWith": "q10", "text": "Do you ensure that your pillion rider/ co-passenger wears a helmet/ seat belt?" },
+        { "id": "q10", "number": "10", "type": "likert", "required": true, "scale": "frequency", "location": "Outside Campus", "subject": "Pillion Rider/ Co-Passenger", "safeWhen": "low", "pairWith": "q9", "text": "Do you ensure that your pillion rider/ co-passenger wears a helmet/ seat belt?" },
+        { "id": "q11", "number": "11", "type": "likert", "required": true, "scale": "frequency", "location": "Inside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q12", "text": "Do you use a mobile phone for calls, messages, navigation, or social media while driving?" },
+        { "id": "q12", "number": "12", "type": "likert", "required": true, "scale": "frequency", "location": "Outside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q11", "text": "Do you use a mobile phone for calls, messages, navigation, or social media while driving?" },
+        { "id": "q13", "number": "13", "type": "likert", "required": true, "scale": "frequency", "location": "Inside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q14", "text": "Have you ever driven after consuming alcohol?" },
+        { "id": "q14", "number": "14", "type": "likert", "required": true, "scale": "frequency", "location": "Outside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q13", "text": "Have you ever driven after consuming alcohol?" },
+        { "id": "q15", "number": "15", "type": "likert", "required": true, "scale": "frequency", "location": "Inside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q16", "text": "Have you ever continued driving despite feeling sleepy or tired?" },
+        { "id": "q16", "number": "16", "type": "likert", "required": true, "scale": "frequency", "location": "Outside Campus", "subject": "Self", "safeWhen": "high", "pairWith": "q15", "text": "Have you ever continued driving despite feeling sleepy or tired?" }
+      ]
+    },
+    {
+      "id": "environment",
+      "title": "Environment & Measures",
+      "subtitle": "Q17–Q20",
+      "questions": [
+        {
+          "id": "q17", "number": "17", "type": "likertGroup", "required": true, "scale": "frequency",
+          "text": "Select the most appropriate option(17.1 to 17.13), How often does each reason contribute to road accident while driving outside the campus:",
+          "items": [
+            { "id": "q17_1", "number": "17.1", "text": "Potholes or damaged roads", "short": "Potholes", "required": false },
+            { "id": "q17_2", "number": "17.2", "text": "Poor road design, sharp bends, or narrow roads", "short": "Road design", "required": true },
+            { "id": "q17_3", "number": "17.3", "text": "Inadequate or unclear road signs", "short": "Road signs", "required": true },
+            { "id": "q17_4", "number": "17.4", "text": "Poor street lighting at night", "short": "Street lighting", "required": false },
+            { "id": "q17_5", "number": "17.5", "text": "Poor visibility due to fog, rain, or dust", "short": "Low visibility", "required": true },
+            { "id": "q17_6", "number": "17.6", "text": "Traffic congestion", "short": "Congestion", "required": true },
+            { "id": "q17_7", "number": "17.7", "text": "Poorly designed intersections or junctions", "short": "Junction design", "required": true },
+            { "id": "q17_8", "number": "17.8", "text": "Lack of pedestrian crossings or footpaths", "short": "Pedestrian infra", "required": true },
+            { "id": "q17_9", "number": "17.9", "text": "Illegal parking on roads", "short": "Illegal parking", "required": true },
+            { "id": "q17_10", "number": "17.10", "text": "Animals on the road", "short": "Stray animals", "required": true },
+            { "id": "q17_11", "number": "17.11", "text": "Weak traffic enforcement", "short": "Weak enforcement", "required": true },
+            { "id": "q17_12", "number": "17.12", "text": "Increase in number of vehicles", "short": "Vehicle growth", "required": true },
+            { "id": "q17_13", "number": "17.13", "text": "Poor Vehicle Condition", "short": "Vehicle condition", "required": true }
+          ]
+        },
+        {
+          "id": "q18", "number": "18", "type": "single", "required": true, "allowOther": true,
+          "text": "In your opinion, what is the single biggest reason for increasing road accidents?",
+          "options": ["Driver behavior", "Poor road conditions", "Weak enforcement", "Weather conditions", "Poor vehicle condition", "Other"]
+        },
+        {
+          "id": "q19", "number": "19", "type": "multi", "required": true, "allowOther": true, "maxSelect": 3,
+          "text": "Which measure would most effectively reduce accidents? (Select up to three)",
+          "options": ["Stricter penalties for violations", "Better driver education and training", "Improved road maintenance", "Better traffic policing", "More cameras and automated enforcement", "Awareness campaigns", "Better public transport to reduce vehicle numbers", "Improved road signage and lighting", "Regular vehicle inspection", "Other"]
+        },
+        { "id": "q20", "number": "20", "type": "text", "required": true, "multiline": true, "text": "Please share any additional reason you believe is increasing road accidents:" }
+      ]
+    }
+  ]
+}

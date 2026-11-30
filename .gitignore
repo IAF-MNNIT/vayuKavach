@@ -1,0 +1,9 @@
+node_modules/
+analytics-java/build/
+analytics-java/target/
+backend-node/data/surveys.json
+backend-node/data/accidents.json
+backend-node/data/uploads/
+keys/
+*.jks
+keystore.properties
