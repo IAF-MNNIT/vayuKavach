@@ -117,8 +117,8 @@ export function analyzeAccidents(all, opts) {
   const gaps = []; for (let i = 1; i < times.length; i++) gaps.push((times[i] - times[i - 1]) / 86400000);
   out.trend.meanGapDays = gaps.length ? S.mean(gaps) : null;
   const crits = rows.filter(r => r.severity === 'Critical').map(r => Date.parse(r.incidentAt));
-  out.trend.daysSinceLastCritical = crits.length ? Math.floor((now - Math.max.apply(null, crits)) / 86400000) : null;
-  out.trend.daysSinceLast = Math.floor((now - times[times.length - 1]) / 86400000);
+  out.trend.daysSinceLastCritical = crits.length ? Math.max(0, Math.floor((now - Math.max.apply(null, crits)) / 86400000)) : null; // clamp: clocks ahead
+  out.trend.daysSinceLast = Math.max(0, Math.floor((now - times[times.length - 1]) / 86400000));
   out.trend.last30 = rows.filter(r => now - Date.parse(r.incidentAt) <= 30 * 86400000).length;
   out.trend.prev30 = rows.filter(r => { const g = now - Date.parse(r.incidentAt); return g > 30 * 86400000 && g <= 60 * 86400000; }).length;
 

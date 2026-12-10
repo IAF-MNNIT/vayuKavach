@@ -1,0 +1,923 @@
+{
+ "meta": {
+  "module": "mental",
+  "code": "MHW-26",
+  "title": "Mental Health and Wellbeing Survey for Air Warriors",
+  "shortTitle": "Mental Health & Wellbeing Survey",
+  "purpose": "To understand stress, wellbeing and access to support among personnel, so that units can act early.",
+  "confidentiality": "This survey is anonymous. Do not enter your name, service number or anyone else's name. Results are only ever shown as group statistics.",
+  "instructions": "Please answer honestly; there are no right or wrong answers.",
+  "helpline": "If you are struggling or thinking of harming yourself, talk to someone today: Tele-MANAS 14416 (free, 24×7, confidential), your unit Medical Officer, or call 112 in an emergency.",
+  "estMinutes": "6–8 mins",
+  "idPrefix": "MHS"
+ },
+ "scales": {
+  "often": {
+   "id": "often",
+   "label": "Scale: 1 = Not at all, 2 = Rarely, 3 = Some days, 4 = Most days, 5 = Nearly every day",
+   "points": [
+    {
+     "value": 1,
+     "label": "Not at all"
+    },
+    {
+     "value": 2,
+     "label": "Rarely"
+    },
+    {
+     "value": 3,
+     "label": "Some days"
+    },
+    {
+     "value": 4,
+     "label": "Most days"
+    },
+    {
+     "value": 5,
+     "label": "Nearly every day"
+    }
+   ]
+  },
+  "source": {
+   "id": "source",
+   "label": "Scale: 1 = Not a source of stress, 2 = Minor, 3 = Moderate, 4 = Significant, 5 = Major source",
+   "points": [
+    {
+     "value": 1,
+     "label": "Not a source"
+    },
+    {
+     "value": 2,
+     "label": "Minor"
+    },
+    {
+     "value": 3,
+     "label": "Moderate"
+    },
+    {
+     "value": 4,
+     "label": "Significant"
+    },
+    {
+     "value": 5,
+     "label": "Major source"
+    }
+   ]
+  },
+  "agree": {
+   "id": "agree",
+   "label": "Scale: 1 = Strongly disagree, 2 = Disagree, 3 = Neutral, 4 = Agree, 5 = Strongly agree",
+   "points": [
+    {
+     "value": 1,
+     "label": "Strongly disagree"
+    },
+    {
+     "value": 2,
+     "label": "Disagree"
+    },
+    {
+     "value": 3,
+     "label": "Neutral"
+    },
+    {
+     "value": 4,
+     "label": "Agree"
+    },
+    {
+     "value": 5,
+     "label": "Strongly agree"
+    }
+   ]
+  }
+ },
+ "sections": [
+  {
+   "id": "profile",
+   "title": "About You",
+   "subtitle": "Anonymous · no names or service numbers",
+   "questions": [
+    {
+     "id": "rankCat",
+     "number": "1",
+     "type": "single",
+     "required": true,
+     "short": "Rank category",
+     "text": "Rank category",
+     "options": [
+      "Officer",
+      "SNCO (Sgt–MWO)",
+      "Airman (Cpl and below)",
+      "Agniveervayu"
+     ]
+    },
+    {
+     "id": "age",
+     "number": "2",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Age group",
+     "text": "Age group",
+     "options": [
+      "18-25",
+      "26-35",
+      "36-45",
+      "46 and above"
+     ]
+    },
+    {
+     "id": "service",
+     "number": "3",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Years of service",
+     "text": "Years of service",
+     "options": [
+      "Less than 5 years",
+      "5-15 years",
+      "More than 15 years"
+     ]
+    },
+    {
+     "id": "posting",
+     "number": "4",
+     "type": "single",
+     "required": true,
+     "short": "Posting",
+     "text": "Type of current posting",
+     "options": [
+      "Peace station",
+      "Field / forward area",
+      "Remote or isolated location",
+      "Operational / high-tempo unit"
+     ]
+    },
+    {
+     "id": "family",
+     "number": "5",
+     "type": "single",
+     "required": true,
+     "short": "Living situation",
+     "text": "Your current living situation",
+     "options": [
+      "Living with family",
+      "Separated from family due to posting",
+      "Single, living in unit lines"
+     ]
+    },
+    {
+     "id": "leave",
+     "number": "6",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Last leave",
+     "text": "When did you last take leave of 7 days or more?",
+     "options": [
+      "Within the last 3 months",
+      "3-6 months ago",
+      "6-12 months ago",
+      "More than 12 months ago"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wellbeing",
+   "title": "How You Have Been",
+   "subtitle": "Past 2 weeks",
+   "questions": [
+    {
+     "id": "wb",
+     "number": "7",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "often",
+     "short": "Wellbeing (past 2 weeks)",
+     "noun": "symptom",
+     "concernLabel": "on most days or nearly every day",
+     "text": "Over the past 2 weeks, how often have you…",
+     "items": [
+      {
+       "id": "w1",
+       "number": "7.1",
+       "text": "Felt low, sad or hopeless",
+       "short": "Low mood",
+       "required": true
+      },
+      {
+       "id": "w2",
+       "number": "7.2",
+       "text": "Had little interest or pleasure in doing things",
+       "short": "Loss of interest",
+       "required": true
+      },
+      {
+       "id": "w3",
+       "number": "7.3",
+       "text": "Felt nervous, anxious or on edge",
+       "short": "Anxiety",
+       "required": true
+      },
+      {
+       "id": "w4",
+       "number": "7.4",
+       "text": "Been unable to stop or control worrying",
+       "short": "Worry",
+       "required": true
+      },
+      {
+       "id": "w5",
+       "number": "7.5",
+       "text": "Had trouble falling asleep or staying asleep",
+       "short": "Sleep problems",
+       "required": true
+      },
+      {
+       "id": "w6",
+       "number": "7.6",
+       "text": "Felt tired or low on energy even after rest",
+       "short": "Fatigue",
+       "required": true
+      },
+      {
+       "id": "w7",
+       "number": "7.7",
+       "text": "Felt irritable or lost your temper easily",
+       "short": "Irritability",
+       "required": true
+      },
+      {
+       "id": "w8",
+       "number": "7.8",
+       "text": "Felt lonely or cut off from people around you",
+       "short": "Loneliness",
+       "required": true
+      },
+      {
+       "id": "w9",
+       "number": "7.9",
+       "text": "Found it hard to concentrate on duty",
+       "short": "Poor concentration",
+       "required": true
+      },
+      {
+       "id": "w10",
+       "number": "7.10",
+       "text": "Felt calm and in control",
+       "short": "Calm and in control",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Not calm or in control"
+      },
+      {
+       "id": "w11",
+       "number": "7.11",
+       "text": "Felt hopeful about your future",
+       "short": "Hopeful",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Not hopeful"
+      }
+     ]
+    },
+    {
+     "id": "selfharm",
+     "number": "8",
+     "type": "single",
+     "required": true,
+     "sensitive": true,
+     "ordinal": true,
+     "short": "Thoughts of self-harm",
+     "text": "In the past 2 weeks, have you had thoughts that life is not worth living, or of harming yourself?",
+     "note": "If you are having such thoughts now, please talk to someone today: Tele-MANAS 14416 (free, 24×7, confidential) or your unit Medical Officer. In an emergency call 112.",
+     "options": [
+      "No, not at all",
+      "Once or twice",
+      "Several days",
+      "Most days"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "stress",
+   "title": "Sources of Stress",
+   "subtitle": "What is weighing on you",
+   "questions": [
+    {
+     "id": "st",
+     "number": "9",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "source",
+     "short": "Sources of stress",
+     "noun": "source of stress",
+     "concernLabel": "a significant or major source of stress",
+     "text": "How much is each of the following a source of stress for you at present?",
+     "items": [
+      {
+       "id": "st1",
+       "number": "9.1",
+       "text": "Workload or long duty hours",
+       "short": "Workload",
+       "required": true
+      },
+      {
+       "id": "st2",
+       "number": "9.2",
+       "text": "Separation from family",
+       "short": "Family separation",
+       "required": true
+      },
+      {
+       "id": "st3",
+       "number": "9.3",
+       "text": "Financial worries or loans",
+       "short": "Finances",
+       "required": true
+      },
+      {
+       "id": "st4",
+       "number": "9.4",
+       "text": "Family or relationship problems",
+       "short": "Relationships",
+       "required": true
+      },
+      {
+       "id": "st5",
+       "number": "9.5",
+       "text": "Relations with superiors",
+       "short": "Superiors",
+       "required": true
+      },
+      {
+       "id": "st6",
+       "number": "9.6",
+       "text": "Relations with peers, ragging or bullying",
+       "short": "Peers / bullying",
+       "required": true
+      },
+      {
+       "id": "st7",
+       "number": "9.7",
+       "text": "Lack of leave or cancelled leave",
+       "short": "Leave",
+       "required": true
+      },
+      {
+       "id": "st8",
+       "number": "9.8",
+       "text": "Health problems (your own or your family's)",
+       "short": "Health",
+       "required": true
+      },
+      {
+       "id": "st9",
+       "number": "9.9",
+       "text": "Career, promotion or posting concerns",
+       "short": "Career",
+       "required": true
+      },
+      {
+       "id": "st10",
+       "number": "9.10",
+       "text": "Remote or harsh posting conditions",
+       "short": "Posting conditions",
+       "required": true
+      },
+      {
+       "id": "st11",
+       "number": "9.11",
+       "text": "Uncertainty about life after service",
+       "short": "Future after service",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "support",
+   "title": "Coping & Support",
+   "subtitle": "Help, stigma and what would help",
+   "questions": [
+    {
+     "id": "sp",
+     "number": "10",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "agree",
+     "short": "Support and stigma",
+     "noun": "support gap",
+     "concernLabel": "a gap in support",
+     "text": "How far do you agree with each statement?",
+     "items": [
+      {
+       "id": "p1",
+       "number": "10.1",
+       "text": "There is someone in my unit I can talk to about personal problems",
+       "short": "Someone to talk to",
+       "required": true,
+       "reverse": true,
+       "concernShort": "No one to talk to"
+      },
+      {
+       "id": "p2",
+       "number": "10.2",
+       "text": "My superiors would support me if I asked for help",
+       "short": "Supportive superiors",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Unsupportive superiors"
+      },
+      {
+       "id": "p3",
+       "number": "10.3",
+       "text": "Seeking help for a mental-health problem would harm my career",
+       "short": "Career stigma",
+       "required": true
+      },
+      {
+       "id": "p4",
+       "number": "10.4",
+       "text": "I know how to reach a counsellor or Medical Officer for mental-health support",
+       "short": "Know where to get help",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Don't know where to get help"
+      },
+      {
+       "id": "p5",
+       "number": "10.5",
+       "text": "I get enough time for rest, exercise and recreation",
+       "short": "Time for rest",
+       "required": true,
+       "reverse": true,
+       "concernShort": "No time for rest"
+      },
+      {
+       "id": "p6",
+       "number": "10.6",
+       "text": "I would be seen as weak if I talked about stress",
+       "short": "Seen as weak",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "alcohol",
+     "number": "11",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Drinking to cope",
+     "text": "In the past month, how often did you drink alcohol to cope with stress or to sleep?",
+     "options": [
+      "Never",
+      "Once or twice",
+      "Weekly",
+      "Several times a week",
+      "Daily"
+     ]
+    },
+    {
+     "id": "helpUse",
+     "number": "12",
+     "type": "single",
+     "required": true,
+     "short": "Would seek help",
+     "text": "If you were struggling, would you use a confidential counsellor or helpline?",
+     "options": [
+      "Yes",
+      "Maybe",
+      "No"
+     ]
+    },
+    {
+     "id": "measures",
+     "number": "13",
+     "type": "multi",
+     "required": true,
+     "allowOther": true,
+     "maxSelect": 3,
+     "short": "Most helpful measures",
+     "text": "Which measures would most improve wellbeing in your unit? (Select up to three)",
+     "options": [
+      "Regular counsellor visits in the unit",
+      "A confidential helpline",
+      "More predictable leave",
+      "Better family welfare and accommodation",
+      "Stress-management and yoga sessions",
+      "Training for superiors to spot distress early",
+      "Peer-support volunteers",
+      "Financial counselling",
+      "Reduced workload or better manning",
+      "Other"
+     ]
+    },
+    {
+     "id": "comments",
+     "number": "14",
+     "type": "text",
+     "required": false,
+     "multiline": true,
+     "short": "Comments",
+     "text": "Is there anything else about stress or wellbeing in your unit you would like to share? (optional; do not include names)"
+    }
+   ]
+  }
+ ],
+ "analytics": {
+  "filterField": "rankCat",
+  "minCell": 5,
+  "demographics": [
+   "rankCat",
+   "age",
+   "service",
+   "posting",
+   "family"
+  ],
+  "indices": [
+   {
+    "id": "distress",
+    "label": "Distress index",
+    "short": "Distress",
+    "higherMeans": "more distress",
+    "items": [
+     {
+      "id": "w1"
+     },
+     {
+      "id": "w2"
+     },
+     {
+      "id": "w3"
+     },
+     {
+      "id": "w4"
+     },
+     {
+      "id": "w5"
+     },
+     {
+      "id": "w6"
+     },
+     {
+      "id": "w7"
+     },
+     {
+      "id": "w8"
+     },
+     {
+      "id": "w9"
+     },
+     {
+      "id": "w10",
+      "reverse": true
+     },
+     {
+      "id": "w11",
+      "reverse": true
+     }
+    ],
+    "bands": [
+     {
+      "max": 25,
+      "label": "Low",
+      "tone": "positive"
+     },
+     {
+      "max": 50,
+      "label": "Moderate",
+      "tone": "warning"
+     },
+     {
+      "max": 1000,
+      "label": "High",
+      "tone": "critical"
+     }
+    ]
+   },
+   {
+    "id": "supportGap",
+    "label": "Support-gap index",
+    "short": "Support gap",
+    "higherMeans": "weaker support and more stigma",
+    "items": [
+     {
+      "id": "p1",
+      "reverse": true
+     },
+     {
+      "id": "p2",
+      "reverse": true
+     },
+     {
+      "id": "p3"
+     },
+     {
+      "id": "p4",
+      "reverse": true
+     },
+     {
+      "id": "p5",
+      "reverse": true
+     },
+     {
+      "id": "p6"
+     }
+    ],
+    "bands": [
+     {
+      "max": 25,
+      "label": "Low",
+      "tone": "positive"
+     },
+     {
+      "max": 50,
+      "label": "Moderate",
+      "tone": "warning"
+     },
+     {
+      "max": 1000,
+      "label": "High",
+      "tone": "critical"
+     }
+    ]
+   }
+  ],
+  "drivers": [
+   {
+    "index": "distress",
+    "q": "st"
+   }
+  ],
+  "ordinalLinks": [
+   {
+    "index": "distress",
+    "q": "leave",
+    "label": "time since last leave"
+   },
+   {
+    "index": "distress",
+    "q": "alcohol",
+    "label": "drinking to cope"
+   }
+  ],
+  "alerts": [
+   {
+    "id": "selfharm",
+    "q": "selfharm",
+    "values": [
+     "Once or twice",
+     "Several days",
+     "Most days"
+    ],
+    "minShare": 0,
+    "tone": "critical",
+    "priority": 98,
+    "title": "Thoughts of self-harm reported",
+    "body": "{k} of {n} respondents ({p}) reported thoughts that life is not worth living, or of self-harm, in the past 2 weeks. Make sure counselling and Tele-MANAS (14416) details reach every section, and brief supervisors on warning signs."
+   },
+   {
+    "id": "alcohol",
+    "q": "alcohol",
+    "values": [
+     "Weekly",
+     "Several times a week",
+     "Daily"
+    ],
+    "minShare": 0.1,
+    "tone": "warning",
+    "priority": 64,
+    "title": "Drinking to cope",
+    "body": "{p} of respondents ({k} of {n}) drink alcohol at least weekly to cope with stress or to sleep."
+   },
+   {
+    "id": "noone",
+    "q": "p1",
+    "values": [
+     1,
+     2
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 63,
+    "title": "No one to talk to",
+    "body": "{p} of respondents do not have anyone in their unit they can talk to about personal problems."
+   },
+   {
+    "id": "stigma",
+    "q": "p3",
+    "values": [
+     4,
+     5
+    ],
+    "minShare": 0.3,
+    "tone": "warning",
+    "priority": 62,
+    "title": "Fear that seeking help harms careers",
+    "body": "{p} of respondents agree that seeking help for a mental-health problem would harm their career. Stigma like this stops people asking for help early."
+   },
+   {
+    "id": "weak",
+    "q": "p6",
+    "values": [
+     4,
+     5
+    ],
+    "minShare": 0.3,
+    "tone": "warning",
+    "priority": 61,
+    "title": "Talking about stress seen as weakness",
+    "body": "{p} of respondents feel they would be seen as weak if they talked about stress."
+   },
+   {
+    "id": "knowhelp",
+    "q": "p4",
+    "values": [
+     1,
+     2
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 57,
+    "title": "Unsure where to get help",
+    "body": "{p} of respondents do not know how to reach a counsellor or Medical Officer for mental-health support. A visible contact list in every section would close this gap."
+   },
+   {
+    "id": "leave",
+    "q": "leave",
+    "values": [
+     "6-12 months ago",
+     "More than 12 months ago"
+    ],
+    "minShare": 0.25,
+    "tone": "warning",
+    "priority": 54,
+    "title": "Long gaps without leave",
+    "body": "{p} of respondents have not had 7 or more days of leave in over 6 months."
+   },
+   {
+    "id": "sleep",
+    "q": "w5",
+    "values": [
+     4,
+     5
+    ],
+    "minShare": 0.3,
+    "tone": "warning",
+    "priority": 52,
+    "title": "Widespread sleep problems",
+    "body": "{p} of respondents have had trouble sleeping on most days or nearly every day over the past 2 weeks."
+   },
+   {
+    "id": "wouldnt",
+    "q": "helpUse",
+    "values": [
+     "No"
+    ],
+    "minShare": 0.2,
+    "tone": "info",
+    "priority": 40,
+    "title": "Reluctance to seek help",
+    "body": "{p} of respondents say they would not use a confidential counsellor or helpline even if they were struggling."
+   }
+  ],
+  "themes": [
+   {
+    "theme": "Workload / long hours",
+    "keys": [
+     "workload",
+     "work",
+     "duty",
+     "duties",
+     "hours",
+     "overtime",
+     "manpower",
+     "manning"
+    ]
+   },
+   {
+    "theme": "Leave",
+    "keys": [
+     "leave",
+     "holiday",
+     "vacation"
+    ]
+   },
+   {
+    "theme": "Family separation",
+    "keys": [
+     "family",
+     "wife",
+     "husband",
+     "children",
+     "kids",
+     "parent",
+     "home",
+     "separat"
+    ]
+   },
+   {
+    "theme": "Finances",
+    "keys": [
+     "money",
+     "loan",
+     "debt",
+     "financ",
+     "salary",
+     "emi"
+    ]
+   },
+   {
+    "theme": "Superiors / leadership",
+    "keys": [
+     "superior",
+     "senior",
+     "boss",
+     "leadership",
+     "harass",
+     "shout",
+     "command"
+    ]
+   },
+   {
+    "theme": "Sleep / fatigue",
+    "keys": [
+     "sleep",
+     "tired",
+     "fatigue",
+     "rest",
+     "exhaust"
+    ]
+   },
+   {
+    "theme": "Isolation / remote posting",
+    "keys": [
+     "remote",
+     "isolat",
+     "alone",
+     "lonel",
+     "posting",
+     "field"
+    ]
+   },
+   {
+    "theme": "Stigma",
+    "keys": [
+     "stigma",
+     "weak",
+     "shame",
+     "judg"
+    ]
+   },
+   {
+    "theme": "Health",
+    "keys": [
+     "health",
+     "medical",
+     "ill",
+     "pain",
+     "injur"
+    ]
+   },
+   {
+    "theme": "Access to counselling",
+    "keys": [
+     "counsel",
+     "psychiat",
+     "psycholog",
+     "helpline",
+     "doctor",
+     "support"
+    ]
+   },
+   {
+    "theme": "Alcohol / substances",
+    "keys": [
+     "alcohol",
+     "drink",
+     "liquor",
+     "drug",
+     "smok"
+    ]
+   },
+   {
+    "theme": "Career / future",
+    "keys": [
+     "promotion",
+     "career",
+     "future",
+     "agniveer",
+     "tenure",
+     "retire",
+     "job"
+    ]
+   }
+  ]
+ }
+}

@@ -339,12 +339,14 @@ export function circularHours(hours) {
   const n = hours.length; if (n === 0) return { n, meanHour: NaN, R: NaN, z: NaN, p: NaN };
   let C = 0, S = 0;
   for (const h of hours) { const t = h / 24 * 2 * Math.PI; C += Math.cos(t); S += Math.sin(t); }
-  const R = Math.sqrt(C * C + S * S) / n;
+  // cos^2 + sin^2 can round to just above 1, so R is capped at 1 (otherwise log(R) > 0 and the SD becomes NaN)
+  const R = Math.min(1, Math.sqrt(C * C + S * S) / n);
   let ang = Math.atan2(S, C); if (ang < 0) ang += 2 * Math.PI;
   const z = n * R * R;
   let p = Math.exp(-z) * (1 + (2 * z - z * z) / (4 * n) - (24 * z - 132 * z * z + 76 * z * z * z - 9 * z * z * z * z) / (288 * n * n));
   p = Math.min(1, Math.max(0, p));
-  return { n, meanHour: ang / (2 * Math.PI) * 24, R, z, p, circularSdHours: R > 0 ? Math.sqrt(-2 * Math.log(R)) / (2 * Math.PI) * 24 : NaN };
+  // R ~ 0: the times cancel out (e.g. 08:00 and 20:00), so there is no meaningful mean time
+  return { n, meanHour: R < 1e-9 ? NaN : ang / (2 * Math.PI) * 24, R, z, p, circularSdHours: R > 0 ? (R > 1 - 1e-12 ? 0 : Math.sqrt(-2 * Math.log(R)) / (2 * Math.PI) * 24) : NaN }; // R ~ 1: all at one time, SD 0 (sqrt would amplify rounding)
 }
 
 export function countBy(values, keys) {

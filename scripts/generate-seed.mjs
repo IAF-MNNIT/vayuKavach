@@ -101,8 +101,11 @@ const accidents = [
   acc('ACC-2608', '2026-11-28T18:45:00', 'Sector 9 Market Road', 'Near ATM', 'IAF Vehicle', 'Pedestrian involved', 'Minor', 'Clear', 'Good / Dry', 'Slow-moving IAF jeep brushed a pedestrian crossing between parked cars. Illegal parking on both sides.', false, 'JWO S. Das', '665544-W', 1, 1, false),
 ];
 
-for (const dir of ['mobile-app/src/data', 'backend-node/data']) {
-  fs.writeFileSync(path.join(root, dir, 'seedSurveys.json'), JSON.stringify(surveys, null, 2));
-  fs.writeFileSync(path.join(root, dir, 'seedAccidents.json'), JSON.stringify(accidents, null, 2));
+// optional argument: a folder to write into instead (used by the parity tests, leaves the app's seed files alone)
+const outDirs = process.argv[2] ? [path.resolve(process.argv[2])] : ['mobile-app/src/data', 'backend-node/data'].map(d => path.join(root, d));
+for (const dir of outDirs) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'seedSurveys.json'), JSON.stringify(surveys, null, 2));
+  fs.writeFileSync(path.join(dir, 'seedAccidents.json'), JSON.stringify(accidents, null, 2));
 }
 console.log('Seeded', surveys.length, 'surveys and', accidents.length, 'accidents');

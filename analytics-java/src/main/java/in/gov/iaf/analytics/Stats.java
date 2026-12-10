@@ -283,11 +283,12 @@ public final class Stats {
         if (n == 0) return Json.m("n", 0.0, "meanHour", Double.NaN, "R", Double.NaN, "z", Double.NaN, "p", Double.NaN);
         double C = 0, S = 0;
         for (double h : hours) { double t = h / 24 * 2 * Math.PI; C += Math.cos(t); S += Math.sin(t); }
-        double R = Math.sqrt(C * C + S * S) / n; double ang = Math.atan2(S, C); if (ang < 0) ang += 2 * Math.PI;
+        // cos^2 + sin^2 can round to just above 1, so R is capped at 1 (otherwise log(R) > 0 and the SD becomes NaN)
+        double R = Math.min(1.0, Math.sqrt(C * C + S * S) / n); double ang = Math.atan2(S, C); if (ang < 0) ang += 2 * Math.PI;
         double z = n * R * R;
         double p = Math.exp(-z) * (1 + (2 * z - z * z) / (4.0 * n) - (24 * z - 132 * z * z + 76 * z * z * z - 9 * z * z * z * z) / (288.0 * n * n));
         p = Math.min(1, Math.max(0, p));
-        return Json.m("n", (double) n, "meanHour", ang / (2 * Math.PI) * 24, "R", R, "z", z, "p", p,
-                "circularSdHours", R > 0 ? Math.sqrt(-2 * Math.log(R)) / (2 * Math.PI) * 24 : Double.NaN);
+        return Json.m("n", (double) n, "meanHour", R < 1e-9 ? Double.NaN : ang / (2 * Math.PI) * 24, "R", R, "z", z, "p", p,
+                "circularSdHours", R > 0 ? (R > 1 - 1e-12 ? 0.0 : Math.sqrt(-2 * Math.log(R)) / (2 * Math.PI) * 24) : Double.NaN); // R ~ 1: SD 0
     }
 }

@@ -1,14 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, View, Text, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
+import { Animated, ScrollView, View, Text, TextInput, KeyboardAvoidingView, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import schema from '../data/surveySchema.json';
 import { useData, newId } from '../store/DataContext';
 import { PAIRS, riskOf } from '../engine/survey';
-import { C, F, S, R, DIV } from '../theme';
+import { indexScore, bandIndex } from '../engine/generic';
+import { C, F, S, R, DIV, BAND_COLOR } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
-
-const DRAFT = 'iaf.surveyDraft.v1';
-const sections = schema.sections;
+import { MODULES } from '../modules';
+import { Confetti, SuccessCheck, useBackGuard } from '../components/motion';
 
 // list of answer keys a question needs, with required flag
 function fieldsOf(q) {
@@ -23,9 +22,13 @@ function isAnswered(q, key, a) {
   return v !== undefined && v !== null && v !== '';
 }
 
-export default function SurveyScreen({ go }) {
-  const { addSurvey, insights } = useData();
+// Renders any module's questionnaire from its JSON schema (road, mental health, inadvertent firing)
+export default function SurveyScreen({ go, module = 'road' }) {
+  const M = MODULES[module] || MODULES.road;
+  const schema = M.schema; const sections = schema.sections; const DRAFT = M.draftKey;
+  const { addSurvey, addRecord, insights, moduleInsights } = useData();
   const [step, setStep] = useState(0);
+  const loaded = useRef(false);
   const [a, setA] = useState({});
   const [missing, setMissing] = useState({});
   const [done, setDone] = useState(null);
@@ -35,11 +38,32 @@ export default function SurveyScreen({ go }) {
   const shake = useRef(new Animated.Value(0)).current;
   const slide = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => { AsyncStorage.getItem(DRAFT).then(d => { if (d) { const o = JSON.parse(d); setA(o.a || {}); setStep(o.step || 0); } }).catch(() => {}); }, []);
-  useEffect(() => { const t = setTimeout(() => AsyncStorage.setItem(DRAFT, JSON.stringify({ a, step })).catch(() => {}), 300); return () => clearTimeout(t); }, [a, step]);
+  // Drafts: road and firing answers are saved as you go (restored after a crash or interruption).
+  // Mental-health answers are never written to the phone: on a shared phone the next person must not see them.
+  const persist = module !== 'mental';
+  const draftTimer = useRef(null);
+  useEffect(() => {
+    if (!persist) { AsyncStorage.removeItem(DRAFT).catch(() => {}); loaded.current = true; return; } // also clears drafts left by older versions
+    // restore the draft (defensively: a corrupt draft or one from an older survey version must not crash the screen)
+    AsyncStorage.getItem(DRAFT).then(d => {
+      if (d) {
+        const o = JSON.parse(d);
+        if (o && typeof o.a === 'object' && o.a !== null && !Array.isArray(o.a)) setA(o.a);
+        const st = Number.isInteger(o && o.step) ? o.step : 0;
+        setStep(Math.max(0, Math.min(sections.length - 1, st)));
+      }
+    }).catch(() => {}).finally(() => { loaded.current = true; });
+  }, []);
+  useEffect(() => {
+    if (!persist || !loaded.current) return undefined;
+    // the callback re-checks `loaded`: a save still pending when the survey is submitted must not write the answers back
+    draftTimer.current = setTimeout(() => { if (loaded.current) AsyncStorage.setItem(DRAFT, JSON.stringify({ a, step })).catch(() => {}); }, 300);
+    return () => clearTimeout(draftTimer.current);
+  }, [a, step]);
 
+  useBackGuard(() => { if (!done && step > 0) { move(-1); return true; } return false; });
   const sec = sections[step];
-  const allFields = useMemo(() => sections.map(s => s.questions.reduce((acc, q) => acc.concat(fieldsOf(q).map(f => Object.assign({ q }, f))), [])), []);
+  const allFields = useMemo(() => sections.map(s => s.questions.reduce((acc, q) => acc.concat(fieldsOf(q).map(f => Object.assign({ q }, f))), [])), [sections]);
   const stepFields = allFields[step];
   const answeredInStep = stepFields.filter(f => isAnswered(f.q, f.key, a)).length;
   const totalReq = allFields.flat().filter(f => f.required).length;
@@ -70,10 +94,32 @@ export default function SurveyScreen({ go }) {
   const next = () => {
     if (!validate()) return;
     if (step < sections.length - 1) { tap('select'); move(1); return; }
-    const rec = Object.assign({ id: newId('SRV'), timestamp: new Date().toISOString(), source: 'app' }, a);
-    if (!Array.isArray(rec.q19)) rec.q19 = [];
-    addSurvey(rec); tap('success');
+    const rec = Object.assign({ id: newId(M.idPrefix), timestamp: new Date().toISOString(), source: 'app' }, a);
+    // only keep "Other" free text when Other is actually selected
+    schema.sections.forEach(sc => sc.questions.forEach(q => {
+      const k = q.id + '_other'; const v = rec[q.id];
+      if (k in rec && !(v === 'Other' || (Array.isArray(v) && v.indexOf('Other') >= 0))) delete rec[k];
+      if (q.type === 'multi' && !Array.isArray(v)) rec[q.id] = [];
+    }));
+    loaded.current = false;
+    clearTimeout(draftTimer.current);
     AsyncStorage.removeItem(DRAFT).catch(() => {});
+    tap('success');
+    if (module !== 'road') {
+      const before = moduleInsights(module);
+      addRecord(M.surveys, rec);
+      const ixs = (schema.analytics && schema.analytics.indices) || [];
+      setDone({
+        id: rec.id, rec,
+        scores: ixs.map((ix, k) => {
+          const mine = indexScore(ix, rec);
+          const cohort = before && before.survey && before.survey.indices && before.survey.indices[k] ? before.survey.indices[k].values || [] : [];
+          return { ix, mine, band: mine === null ? null : ix.bands[bandIndex(ix.bands, mine)], pctile: mine !== null && cohort.length ? cohort.filter(v => v < mine).length / cohort.length : null };
+        }),
+      });
+      return;
+    }
+    addSurvey(rec);
     // personal feedback vs cohort
     const mine = 100 * PAIRS.reduce((s, p) => s + riskOf(p, Number(rec[p.outside])), 0) / PAIRS.length;
     const vals = (insights.survey.riskIndex && insights.survey.riskIndex.values) || [];
@@ -81,12 +127,14 @@ export default function SurveyScreen({ go }) {
     setDone({ id: rec.id, mine, pctile: vals.length ? lower / vals.length : null, gaps: PAIRS.filter(p => riskOf(p, Number(rec[p.outside])) - riskOf(p, Number(rec[p.inside])) >= 0.25).map(p => p.label) });
   };
 
-  if (done) return <Completion done={done} go={go} onAgain={() => { setDone(null); setA({}); setStep(0); }} />;
+  const again = () => { loaded.current = true; setDone(null); setA({}); setStep(0); };
+  if (done && module !== 'road') return <GenericCompletion done={done} go={go} M={M} module={module} onAgain={again} />;
+  if (done) return <Completion done={done} go={go} onAgain={again} />;
 
   const width = prog.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   return (
     <View style={{ flex: 1 }}>
-      <AppHeader kicker={schema.meta.shortTitle} title={sec.title} onBack={() => (step > 0 ? move(-1) : go('dashboard'))}
+      <AppHeader kicker={schema.meta.shortTitle} title={sec.title} onBack={() => (step > 0 ? move(-1) : go(M.home))}
         right={<Text style={[F.mono, { color: C.sky }]}>Step {step + 1} of {sections.length}</Text>}>
         <View style={{ marginTop: S.md, height: 8, borderRadius: 4, backgroundColor: 'rgba(0,48,143,0.6)', overflow: 'hidden' }}>
           <Animated.View style={{ width, height: '100%', backgroundColor: C.sky, borderRadius: 4 }} />
@@ -102,11 +150,14 @@ export default function SurveyScreen({ go }) {
         <ScrollView ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Animated.View style={{ gap: S.lg, transform: [{ translateX: slide }] }}>
             {step === 0 ? (
-              <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}<Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} {schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
+              <View style={{ gap: S.md }}>
+                <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}<Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} {schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
+                {schema.meta.helpline ? <HelpCard text={schema.meta.helpline} /> : null}
+              </View>
             ) : null}
             {sec.questions.map(q => (
               <View key={q.id} onLayout={e => { ys.current[q.id] = e.nativeEvent.layout.y; }}>
-                <Question q={q} a={a} set={set} missing={missing} ys={ys} />
+                <Question q={q} a={a} set={set} missing={missing} ys={ys} scales={schema.scales} />
               </View>
             ))}
           </Animated.View>
@@ -126,6 +177,7 @@ function Q({ q, missing, children, title, sub }) {
   return (
     <View style={{ backgroundColor: C.white, borderRadius: R.lg, borderWidth: missing ? 2 : 1, borderColor: missing ? C.alert : C.outlineVariant, padding: S.lg, gap: S.sm }}>
       <Text style={F.title}>{title}{q.required ? <Text style={{ color: C.alert }}> *</Text> : null}</Text>
+      {q.note ? <HelpCard text={q.note} compact /> : null}
       {sub}
       {children}
       {missing ? <Text style={[F.labelSm, { color: C.alert }]}>This question is mandatory</Text> : null}
@@ -133,7 +185,7 @@ function Q({ q, missing, children, title, sub }) {
   );
 }
 
-function Question({ q, a, set, missing, ys }) {
+function Question({ q, a, set, missing, ys, scales }) {
   const title = (q.number ? q.number + '. ' : '') + q.text;
   if (q.type === 'select') {
     return (
@@ -151,7 +203,7 @@ function Question({ q, a, set, missing, ys }) {
         <View style={grid ? { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm } : { gap: S.sm }}>
           {q.options.map(o => <Option key={o} label={o} on={a[q.id] === o} onPress={() => set(q.id, o)} style={grid ? { width: '48%' } : null} />)}
         </View>
-        {q.allowOther && a[q.id] === 'Other' ? <TextInput style={inp} placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} /> : null}
+        {q.allowOther && a[q.id] === 'Other' ? <TextInput style={inp} placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} /> : null}
       </Q>
     );
   }
@@ -165,7 +217,7 @@ function Question({ q, a, set, missing, ys }) {
     return (
       <Q q={q} title={title} missing={missing[q.id]} sub={<Text style={[F.label, { color: sel.length === q.maxSelect ? C.warning : C.primary }]}>{sel.length} of {q.maxSelect} selected</Text>}>
         {q.options.map(o => <Option key={o} label={o} on={sel.indexOf(o) >= 0} onPress={() => toggle(o)} square badge={sel.indexOf(o) >= 0 ? sel.indexOf(o) + 1 : null} />)}
-        {sel.indexOf('Other') >= 0 ? <TextInput style={inp} placeholder="Other: enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} /> : null}
+        {sel.indexOf('Other') >= 0 ? <TextInput style={inp} placeholder="Other: enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} /> : null}
       </Q>
     );
   }
@@ -177,7 +229,7 @@ function Question({ q, a, set, missing, ys }) {
       </Q>
     );
   }
-  const scale = schema.scales[q.scale];
+  const scale = scales[q.scale];
   if (q.type === 'likert') {
     return (
       <Q q={q} title={title} missing={missing[q.id]} sub={
@@ -249,16 +301,12 @@ const Tag = ({ icon, text, strong }) => (
 const inp = { minHeight: 46, borderWidth: 1, borderColor: C.outlineVariant, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: C.white, color: C.text, fontSize: 14 };
 
 function Completion({ done, go, onAgain }) {
-  const sc = useRef(new Animated.Value(0)).current;
-  useEffect(() => { Animated.spring(sc, { toValue: 1, useNativeDriver: true, speed: 6, bounciness: 14 }).start(); }, []);
   const band = done.mine < 25 ? ['Low', C.success] : done.mine < 50 ? ['Moderate', C.warning] : ['High', C.alert];
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker="Road Traffic Accident Causes Survey" title="Submission complete" onBack={() => go('dashboard')} />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
-        <Animated.View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: C.successContainer, alignItems: 'center', justifyContent: 'center', transform: [{ scale: sc }] }}>
-          <Icon name="check-circle" size={52} color={C.success} />
-        </Animated.View>
+        <SuccessCheck />
         <Text style={F.headline}>Survey recorded</Text>
         <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is saved on this device and is now part of the live analytics.</Text>
         <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={band[1]}>
@@ -272,6 +320,55 @@ function Completion({ done, go, onAgain }) {
         <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />
         <Button title="Return to Dashboard" variant="ghost" onPress={() => go('dashboard')} style={{ alignSelf: 'stretch' }} />
       </ScrollView>
+      <Confetti />
+    </View>
+  );
+}
+
+// Support / helpline note (Mental Health module)
+function HelpCard({ text, compact }) {
+  return (
+    <View style={{ flexDirection: 'row', gap: S.sm, alignItems: 'flex-start', backgroundColor: '#CCFBF1', borderRadius: R.md, padding: compact ? S.sm : S.md }}>
+      <Icon name="support-agent" size={compact ? 18 : 22} color="#0F766E" />
+      <Text style={[F.body, { flex: 1, color: '#134E4A' }]}>{text}</Text>
+    </View>
+  );
+}
+
+function GenericCompletion({ done, go, M, module, onAgain }) {
+  const r = done.rec;
+  const selfHarm = module === 'mental' && typeof r.selfharm === 'string' && r.selfharm !== 'No, not at all';
+  const high = done.scores.some(x => x.band && x.band.tone === 'critical');
+  const needSupport = module === 'mental' && (selfHarm || high);
+  const call = () => { Linking.openURL('tel:14416').catch(() => {}); };
+  return (
+    <View style={{ flex: 1 }}>
+      <AppHeader kicker={M.schema.meta.shortTitle} title="Submission complete" onBack={() => go(M.home)} />
+      <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
+        {needSupport ? (
+          <View style={{ alignSelf: 'stretch', backgroundColor: '#CCFBF1', borderRadius: R.lg, padding: S.lg, gap: S.sm, borderLeftWidth: 4, borderLeftColor: '#0F766E' }}>
+            <Text style={[F.titleLg, { color: '#134E4A' }]}>You don't have to deal with this alone</Text>
+            <Text style={[F.body, { color: '#134E4A' }]}>Your answers suggest things are hard right now. Talking to someone helps. Tele-MANAS is free, confidential and open 24×7, or speak to your unit Medical Officer. If you are in immediate danger, call 112.</Text>
+            <Button title="Call Tele-MANAS 14416" icon="call" onPress={call} />
+          </View>
+        ) : null}
+        <SuccessCheck color={module === 'mental' ? '#0F766E' : C.success} bg={module === 'mental' ? '#CCFBF1' : C.successContainer} />
+        <Text style={F.headline}>Response recorded</Text>
+        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. {module === 'mental' ? 'Your response is anonymous: it is uploaded without your name and only ever reported as group statistics.' : 'Your response is saved on this device and is now part of the live analytics.'}</Text>
+        {done.scores.filter(x => x.mine !== null).map(x => (
+          <Card key={x.ix.id} style={{ alignSelf: 'stretch', gap: S.sm }} accent={BAND_COLOR[x.band.tone] || C.primary}>
+            <Text style={F.label}>{('Your ' + x.ix.label).toUpperCase()}</Text>
+            <Text style={[F.metric, { color: BAND_COLOR[x.band.tone] || C.text }]}>{Math.round(x.mine)}<Text style={F.label}> /100 · {x.band.label}</Text></Text>
+            <Text style={F.body}>Higher means {x.ix.higherMeans}.{x.pctile !== null ? ` That is higher than ${Math.round(x.pctile * 100)}% of earlier respondents.` : ''}</Text>
+          </Card>
+        ))}
+        {module === 'mental' ? <Text style={[F.labelSm, { textAlign: 'center' }]}>This is a self-check to help you reflect, not a medical diagnosis.</Text> : null}
+        <Button title="View Data Insights" icon="insights" onPress={() => go(M.insights, { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />
+        {M.report ? <Button title="Report an Inadvertent Firing" icon="report" variant="alert" onPress={() => go(M.report)} style={{ alignSelf: 'stretch' }} /> : null}
+        <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />
+        <Button title="Return to Overview" variant="ghost" onPress={() => go(M.home)} style={{ alignSelf: 'stretch' }} />
+      </ScrollView>
+      {module === 'firing' ? <Confetti /> : null}
     </View>
   );
 }

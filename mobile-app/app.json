@@ -1,18 +1,19 @@
 {
   "expo": {
-    "name": "IAF Road Safety",
+    "name": "Vayu Kavach",
     "slug": "iaf-road-safety",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#0B192C",
     "splash": {
+      "image": "./assets/splash-icon.png",
       "backgroundColor": "#0B192C",
       "resizeMode": "contain"
     },
     "android": {
       "package": "in.gov.iaf.roadsafety",
-      "versionCode": 1,
+      "versionCode": 2,
       "permissions": [
         "CAMERA",
         "READ_MEDIA_IMAGES",
@@ -20,8 +21,17 @@
         "INTERNET"
       ],
       "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundImage": "./assets/adaptive-icon-background.png",
+        "monochromeImage": "./assets/adaptive-icon-monochrome.png",
         "backgroundColor": "#00308F"
-      }
+      },
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "ios": {
       "bundleIdentifier": "in.gov.iaf.roadsafety",
@@ -39,12 +49,16 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Attach a photo of the accident scene.",
-          "cameraPermission": "Take a photo of the accident scene."
+          "photosPermission": "Attach a photo of the incident scene.",
+          "cameraPermission": "Take a photo of the incident scene or weapon.",
+          "microphonePermission": false
         }
       ],
       "expo-font",
-      "./plugins/withReleaseSigning"
-    ]
+      "./plugins/withReleaseSigning",
+      "./plugins/withSafeManifest"
+    ],
+    "description": "Vayu Kavach: road safety, mental wellbeing and weapon-safety surveys, incident reporting and analytics for the Indian Air Force.",
+    "icon": "./assets/icon.png"
   }
 }

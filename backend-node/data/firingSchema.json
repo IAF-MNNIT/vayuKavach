@@ -1,0 +1,1230 @@
+{
+ "meta": {
+  "module": "firing",
+  "code": "WHS-26",
+  "title": "Weapon Handling and Inadvertent Firing Survey",
+  "shortTitle": "Weapon Handling & Inadvertent Firing Survey",
+  "purpose": "To find out why inadvertent (accidental) firing happens: weapon condition, handling practices, training and fatigue.",
+  "confidentiality": "This survey is anonymous. Do not enter names or service numbers. Answers are used only for weapon-safety analysis.",
+  "instructions": "Answer from your own experience in your current unit.",
+  "estMinutes": "5–6 mins",
+  "idPrefix": "WHS"
+ },
+ "scales": {
+  "agree": {
+   "id": "agree",
+   "label": "Scale: 1 = Strongly disagree, 2 = Disagree, 3 = Neutral, 4 = Agree, 5 = Strongly agree",
+   "points": [
+    {
+     "value": 1,
+     "label": "Strongly disagree"
+    },
+    {
+     "value": 2,
+     "label": "Disagree"
+    },
+    {
+     "value": 3,
+     "label": "Neutral"
+    },
+    {
+     "value": 4,
+     "label": "Agree"
+    },
+    {
+     "value": 5,
+     "label": "Strongly agree"
+    }
+   ]
+  },
+  "observe": {
+   "id": "observe",
+   "label": "Scale: 1 = Never, 2 = Rarely, 3 = Sometimes, 4 = Often, 5 = Always",
+   "points": [
+    {
+     "value": 1,
+     "label": "Never"
+    },
+    {
+     "value": 2,
+     "label": "Rarely"
+    },
+    {
+     "value": 3,
+     "label": "Sometimes"
+    },
+    {
+     "value": 4,
+     "label": "Often"
+    },
+    {
+     "value": 5,
+     "label": "Always"
+    }
+   ]
+  },
+  "contribution": {
+   "id": "contribution",
+   "label": "Scale: 1 = Not a cause, 2 = Minor cause, 3 = Moderate cause, 4 = Major cause, 5 = Very major cause",
+   "points": [
+    {
+     "value": 1,
+     "label": "Not a cause"
+    },
+    {
+     "value": 2,
+     "label": "Minor cause"
+    },
+    {
+     "value": 3,
+     "label": "Moderate cause"
+    },
+    {
+     "value": 4,
+     "label": "Major cause"
+    },
+    {
+     "value": 5,
+     "label": "Very major cause"
+    }
+   ]
+  }
+ },
+ "sections": [
+  {
+   "id": "profile",
+   "title": "About You",
+   "subtitle": "Anonymous · your role and training",
+   "questions": [
+    {
+     "id": "rankCat",
+     "number": "1",
+     "type": "single",
+     "required": true,
+     "short": "Rank category",
+     "text": "Rank category",
+     "options": [
+      "Officer",
+      "SNCO (Sgt–MWO)",
+      "Airman (Cpl and below)",
+      "Agniveervayu"
+     ]
+    },
+    {
+     "id": "service",
+     "number": "2",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Years of service",
+     "text": "Years of service",
+     "options": [
+      "Less than 5 years",
+      "5-15 years",
+      "More than 15 years"
+     ]
+    },
+    {
+     "id": "role",
+     "number": "3",
+     "type": "single",
+     "required": true,
+     "short": "Weapon duty",
+     "text": "Your main duty involving weapons",
+     "options": [
+      "Guard / security duty",
+      "Garud / special forces",
+      "Armourer",
+      "Aircrew or ground crew with a personal weapon",
+      "Weapons instructor",
+      "Other"
+     ]
+    },
+    {
+     "id": "weapon",
+     "number": "4",
+     "type": "single",
+     "required": true,
+     "short": "Main weapon",
+     "text": "Weapon you handle most often",
+     "options": [
+      "Rifle (INSAS / AK series)",
+      "Pistol",
+      "Carbine / SMG",
+      "LMG / MMG",
+      "Other"
+     ]
+    },
+    {
+     "id": "handling",
+     "number": "5",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Handling frequency",
+     "text": "How often do you handle a loaded weapon?",
+     "options": [
+      "Daily",
+      "Weekly",
+      "Monthly",
+      "Rarely"
+     ]
+    },
+    {
+     "id": "training",
+     "number": "6",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Last safety training",
+     "text": "When did you last attend weapon-handling or safety-drill training?",
+     "options": [
+      "Within the last month",
+      "1-3 months ago",
+      "3-6 months ago",
+      "6-12 months ago",
+      "More than a year ago"
+     ]
+    },
+    {
+     "id": "firing",
+     "number": "7",
+     "type": "single",
+     "required": true,
+     "ordinal": true,
+     "short": "Last live firing",
+     "text": "When did you last do live firing practice?",
+     "options": [
+      "Within the last month",
+      "1-3 months ago",
+      "3-6 months ago",
+      "6-12 months ago",
+      "More than a year ago"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "equipment",
+   "title": "Weapon Condition",
+   "subtitle": "The weapon and equipment issued to you",
+   "questions": [
+    {
+     "id": "eq",
+     "number": "8",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "agree",
+     "short": "Weapon & equipment condition",
+     "noun": "equipment problem",
+     "concernLabel": "a problem with weapons or equipment",
+     "text": "How far do you agree with each statement about the weapon and equipment issued to you?",
+     "items": [
+      {
+       "id": "e1",
+       "number": "8.1",
+       "text": "The weapon issued to me is in good mechanical condition",
+       "short": "Weapon in good condition",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Weapon in poor condition"
+      },
+      {
+       "id": "e2",
+       "number": "8.2",
+       "text": "The safety catch / selector on my weapon works reliably",
+       "short": "Safety catch reliable",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Unreliable safety catch"
+      },
+      {
+       "id": "e3",
+       "number": "8.3",
+       "text": "Weapons are inspected by the armourer at the required interval",
+       "short": "Regular armourer inspection",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Irregular armourer inspection"
+      },
+      {
+       "id": "e4",
+       "number": "8.4",
+       "text": "Defects I report are rectified promptly",
+       "short": "Defects fixed promptly",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Slow defect rectification"
+      },
+      {
+       "id": "e5",
+       "number": "8.5",
+       "text": "I have seen weapons in my unit with worn, loose or faulty parts",
+       "short": "Worn or faulty parts seen",
+       "required": true
+      },
+      {
+       "id": "e6",
+       "number": "8.6",
+       "text": "Magazines and ammunition issued are in good condition",
+       "short": "Good magazines & ammunition",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Poor magazines / ammunition"
+      },
+      {
+       "id": "e7",
+       "number": "8.7",
+       "text": "The unloading bay is well lit and has a proper sand trap / bullet catcher",
+       "short": "Proper unloading bay",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Inadequate unloading bay"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "practice",
+   "title": "Handling Practices",
+   "subtitle": "What you observe in your unit",
+   "questions": [
+    {
+     "id": "hp",
+     "number": "9",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "observe",
+     "short": "Handling practices",
+     "noun": "unsafe practice",
+     "concernLabel": "an unsafe practice they see often",
+     "text": "How often do you observe the following in your unit?",
+     "items": [
+      {
+       "id": "h1",
+       "number": "9.1",
+       "text": "The clearing drill is done at the unloading bay every time a weapon is loaded or unloaded",
+       "short": "Clearing drill always done",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Clearing drill skipped"
+      },
+      {
+       "id": "h2",
+       "number": "9.2",
+       "text": "Weapons are kept pointed in a safe direction during handing / taking over",
+       "short": "Muzzle pointed safely",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Muzzle not pointed safely"
+      },
+      {
+       "id": "h3",
+       "number": "9.3",
+       "text": "The finger is kept off the trigger until ready to fire",
+       "short": "Finger off trigger",
+       "required": true,
+       "reverse": true,
+       "concernShort": "Finger on trigger"
+      },
+      {
+       "id": "h4",
+       "number": "9.4",
+       "text": "Weapons are carried with a round in the chamber when not required",
+       "short": "Round chambered unnecessarily",
+       "required": true
+      },
+      {
+       "id": "h5",
+       "number": "9.5",
+       "text": "Weapons are handled casually or used in horseplay",
+       "short": "Casual handling / horseplay",
+       "required": true
+      },
+      {
+       "id": "h6",
+       "number": "9.6",
+       "text": "Personnel on armed duty are fatigued from long or extra duties",
+       "short": "Fatigue on armed duty",
+       "required": true
+      },
+      {
+       "id": "h7",
+       "number": "9.7",
+       "text": "Handing / taking over of weapons is rushed",
+       "short": "Rushed handover",
+       "required": true
+      },
+      {
+       "id": "h8",
+       "number": "9.8",
+       "text": "Mobile phones are used while carrying or handling a loaded weapon",
+       "short": "Phone use while armed",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "causes",
+   "title": "Causes & Measures",
+   "subtitle": "Why it happens and what would help",
+   "questions": [
+    {
+     "id": "ca",
+     "number": "10",
+     "type": "likertGroup",
+     "required": true,
+     "scale": "contribution",
+     "short": "Perceived causes",
+     "noun": "perceived cause",
+     "concernLabel": "a major or very major cause",
+     "text": "How much does each factor contribute to inadvertent (accidental) firing incidents?",
+     "items": [
+      {
+       "id": "k1",
+       "number": "10.1",
+       "text": "Faulty weapon or mechanical defect (worn sear, defective safety, etc.)",
+       "short": "Faulty weapon",
+       "required": true
+      },
+      {
+       "id": "k2",
+       "number": "10.2",
+       "text": "Poor maintenance or irregular armourer inspection",
+       "short": "Poor maintenance",
+       "required": true
+      },
+      {
+       "id": "k3",
+       "number": "10.3",
+       "text": "Defective ammunition",
+       "short": "Defective ammunition",
+       "required": true
+      },
+      {
+       "id": "k4",
+       "number": "10.4",
+       "text": "Inadequate training or unfamiliarity with the weapon",
+       "short": "Inadequate training",
+       "required": true
+      },
+      {
+       "id": "k5",
+       "number": "10.5",
+       "text": "Not following the clearing drill / SOP",
+       "short": "Skipping clearing drill",
+       "required": true
+      },
+      {
+       "id": "k6",
+       "number": "10.6",
+       "text": "Complacency or overconfidence",
+       "short": "Complacency",
+       "required": true
+      },
+      {
+       "id": "k7",
+       "number": "10.7",
+       "text": "Fatigue from long guard or sentry duty",
+       "short": "Fatigue",
+       "required": true
+      },
+      {
+       "id": "k8",
+       "number": "10.8",
+       "text": "Stress or personal problems",
+       "short": "Stress",
+       "required": true
+      },
+      {
+       "id": "k9",
+       "number": "10.9",
+       "text": "Horseplay or careless handling",
+       "short": "Horseplay",
+       "required": true
+      },
+      {
+       "id": "k10",
+       "number": "10.10",
+       "text": "Distraction (e.g. mobile phone) while handling",
+       "short": "Distraction",
+       "required": true
+      },
+      {
+       "id": "k11",
+       "number": "10.11",
+       "text": "Poor lighting or an unsuitable unloading bay",
+       "short": "Poor unloading bay",
+       "required": true
+      },
+      {
+       "id": "k12",
+       "number": "10.12",
+       "text": "Inadequate supervision",
+       "short": "Weak supervision",
+       "required": true
+      }
+     ]
+    },
+    {
+     "id": "witnessed",
+     "number": "11",
+     "type": "single",
+     "required": true,
+     "short": "Witnessed an incident",
+     "text": "Have you witnessed or heard of an inadvertent firing in your unit in the last 2 years?",
+     "options": [
+      "Yes, I witnessed one",
+      "Yes, I heard of one",
+      "No"
+     ]
+    },
+    {
+     "id": "nearmiss",
+     "number": "12",
+     "type": "single",
+     "required": true,
+     "short": "Personal near miss",
+     "text": "Have you ever had a near miss yourself (an unintended discharge, or very nearly one)?",
+     "options": [
+      "Yes",
+      "No",
+      "Prefer not to say"
+     ]
+    },
+    {
+     "id": "measures",
+     "number": "13",
+     "type": "multi",
+     "required": true,
+     "allowOther": true,
+     "maxSelect": 3,
+     "short": "Most effective measures",
+     "text": "Which measures would most reduce inadvertent firing? (Select up to three)",
+     "options": [
+      "More frequent armourer inspections",
+      "Replace ageing or worn weapons",
+      "Regular weapon-handling drills",
+      "Better-lit unloading bays with sand traps",
+      "Strict supervision of clearing drills",
+      "Limit continuous armed-duty hours",
+      "Stress and fatigue management",
+      "Ban phones on armed duty",
+      "Simulator-based training",
+      "Other"
+     ]
+    },
+    {
+     "id": "comments",
+     "number": "14",
+     "type": "text",
+     "required": false,
+     "multiline": true,
+     "short": "Comments",
+     "text": "Any other reason you think inadvertent firing happens, or anything you have observed? (optional; do not include names)"
+    }
+   ]
+  }
+ ],
+ "analytics": {
+  "filterField": "rankCat",
+  "minCell": 3,
+  "demographics": [
+   "rankCat",
+   "service",
+   "role",
+   "weapon",
+   "handling"
+  ],
+  "indices": [
+   {
+    "id": "equipment",
+    "label": "Equipment risk index",
+    "short": "Equipment risk",
+    "higherMeans": "poorer weapon and equipment condition",
+    "items": [
+     {
+      "id": "e1",
+      "reverse": true
+     },
+     {
+      "id": "e2",
+      "reverse": true
+     },
+     {
+      "id": "e3",
+      "reverse": true
+     },
+     {
+      "id": "e4",
+      "reverse": true
+     },
+     {
+      "id": "e5"
+     },
+     {
+      "id": "e6",
+      "reverse": true
+     },
+     {
+      "id": "e7",
+      "reverse": true
+     }
+    ],
+    "bands": [
+     {
+      "max": 25,
+      "label": "Low",
+      "tone": "positive"
+     },
+     {
+      "max": 50,
+      "label": "Moderate",
+      "tone": "warning"
+     },
+     {
+      "max": 1000,
+      "label": "High",
+      "tone": "critical"
+     }
+    ]
+   },
+   {
+    "id": "practice",
+    "label": "Unsafe-practice index",
+    "short": "Unsafe practice",
+    "higherMeans": "more unsafe handling observed",
+    "items": [
+     {
+      "id": "h1",
+      "reverse": true
+     },
+     {
+      "id": "h2",
+      "reverse": true
+     },
+     {
+      "id": "h3",
+      "reverse": true
+     },
+     {
+      "id": "h4"
+     },
+     {
+      "id": "h5"
+     },
+     {
+      "id": "h6"
+     },
+     {
+      "id": "h7"
+     },
+     {
+      "id": "h8"
+     }
+    ],
+    "bands": [
+     {
+      "max": 25,
+      "label": "Low",
+      "tone": "positive"
+     },
+     {
+      "max": 50,
+      "label": "Moderate",
+      "tone": "warning"
+     },
+     {
+      "max": 1000,
+      "label": "High",
+      "tone": "critical"
+     }
+    ]
+   }
+  ],
+  "drivers": [],
+  "ordinalLinks": [
+   {
+    "index": "practice",
+    "q": "training",
+    "label": "time since last safety training"
+   },
+   {
+    "index": "equipment",
+    "q": "training",
+    "label": "time since last safety training"
+   }
+  ],
+  "alerts": [
+   {
+    "id": "safety",
+    "q": "e2",
+    "values": [
+     1,
+     2
+    ],
+    "minShare": 0.1,
+    "tone": "critical",
+    "priority": 85,
+    "title": "Unreliable safety catches",
+    "body": "{p} of respondents ({k} of {n}) do not trust the safety catch / selector on their own weapon to work reliably. Inspect safety mechanisms unit-wide."
+   },
+   {
+    "id": "clearing",
+    "q": "h1",
+    "values": [
+     1,
+     2,
+     3
+    ],
+    "minShare": 0.25,
+    "tone": "critical",
+    "priority": 80,
+    "title": "Clearing drill not always followed",
+    "body": "{p} of respondents report that the clearing drill is only sometimes, rarely or never done at the unloading bay."
+   },
+   {
+    "id": "horseplay",
+    "q": "h5",
+    "values": [
+     3,
+     4,
+     5
+    ],
+    "minShare": 0.15,
+    "tone": "critical",
+    "priority": 78,
+    "title": "Horseplay with weapons",
+    "body": "{p} of respondents see casual handling or horseplay with weapons at least sometimes."
+   },
+   {
+    "id": "faulty",
+    "q": "e5",
+    "values": [
+     4,
+     5
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 72,
+    "title": "Faulty weapon parts seen",
+    "body": "{p} of respondents ({k} of {n}) have seen weapons with worn, loose or faulty parts in their unit."
+   },
+   {
+    "id": "nearmiss",
+    "q": "nearmiss",
+    "values": [
+     "Yes"
+    ],
+    "minShare": 0.05,
+    "tone": "warning",
+    "priority": 68,
+    "title": "Near misses reported",
+    "body": "{k} of {n} respondents ({p}) say they have personally had a near miss. Near misses are early warnings of future incidents."
+   },
+   {
+    "id": "inspection",
+    "q": "e3",
+    "values": [
+     1,
+     2
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 66,
+    "title": "Armourer inspections overdue",
+    "body": "{p} of respondents disagree that weapons are inspected by the armourer at the required interval."
+   },
+   {
+    "id": "fatigue",
+    "q": "h6",
+    "values": [
+     4,
+     5
+    ],
+    "minShare": 0.3,
+    "tone": "warning",
+    "priority": 64,
+    "title": "Fatigue on armed duty",
+    "body": "{p} of respondents often or always see fatigued personnel on armed duty."
+   },
+   {
+    "id": "phone",
+    "q": "h8",
+    "values": [
+     3,
+     4,
+     5
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 60,
+    "title": "Phones used while armed",
+    "body": "{p} of respondents see mobile phones used while carrying or handling a loaded weapon at least sometimes."
+   },
+   {
+    "id": "bay",
+    "q": "e7",
+    "values": [
+     1,
+     2
+    ],
+    "minShare": 0.25,
+    "tone": "warning",
+    "priority": 58,
+    "title": "Inadequate unloading bays",
+    "body": "{p} of respondents say their unloading bay is poorly lit or lacks a proper sand trap / bullet catcher."
+   },
+   {
+    "id": "training",
+    "q": "training",
+    "values": [
+     "6-12 months ago",
+     "More than a year ago"
+    ],
+    "minShare": 0.2,
+    "tone": "warning",
+    "priority": 56,
+    "title": "Safety training overdue",
+    "body": "{p} of respondents have not attended weapon-handling or safety-drill training for over 6 months."
+   }
+  ],
+  "themes": [
+   {
+    "theme": "Faulty weapon / parts",
+    "keys": [
+     "faulty",
+     "defect",
+     "worn",
+     "spring",
+     "sear",
+     "safety",
+     "catch",
+     "selector",
+     "broken",
+     "jam"
+    ]
+   },
+   {
+    "theme": "Maintenance / inspection",
+    "keys": [
+     "maint",
+     "armour",
+     "inspect",
+     "servic",
+     "oil"
+    ]
+   },
+   {
+    "theme": "Clearing drill / SOP",
+    "keys": [
+     "clear",
+     "sop",
+     "procedure",
+     "unload",
+     "chamber"
+    ]
+   },
+   {
+    "theme": "Training",
+    "keys": [
+     "train",
+     "practice",
+     "familiar",
+     "recruit",
+     "drill"
+    ]
+   },
+   {
+    "theme": "Fatigue / long duty",
+    "keys": [
+     "tired",
+     "fatigue",
+     "sleep",
+     "hours",
+     "guard",
+     "sentry",
+     "night"
+    ]
+   },
+   {
+    "theme": "Complacency / horseplay",
+    "keys": [
+     "complacen",
+     "careless",
+     "casual",
+     "horse",
+     "joke",
+     "overconfid"
+    ]
+   },
+   {
+    "theme": "Distraction / phone",
+    "keys": [
+     "phone",
+     "mobile",
+     "distract"
+    ]
+   },
+   {
+    "theme": "Stress",
+    "keys": [
+     "stress",
+     "tension",
+     "pressure",
+     "personal",
+     "family"
+    ]
+   },
+   {
+    "theme": "Supervision",
+    "keys": [
+     "supervis",
+     "senior",
+     "control",
+     "check"
+    ]
+   },
+   {
+    "theme": "Unloading bay / lighting",
+    "keys": [
+     "bay",
+     "light",
+     "dark",
+     "sand",
+     "trap"
+    ]
+   },
+   {
+    "theme": "Ammunition",
+    "keys": [
+     "ammo",
+     "ammunition",
+     "round",
+     "magazine",
+     "cartridge"
+    ]
+   }
+  ]
+ },
+ "report": {
+  "title": "Report an Inadvertent Firing",
+  "kicker": "Incident report",
+  "idPrefix": "IFR",
+  "fields": [
+   {
+    "id": "locationType",
+    "label": "Where did it happen?",
+    "required": true,
+    "options": [
+     "Unloading / loading bay",
+     "Guard post / sentry",
+     "Armoury",
+     "Firing range",
+     "Barracks / unit lines",
+     "Vehicle / in transit",
+     "Other"
+    ]
+   },
+   {
+    "id": "weaponType",
+    "label": "Weapon involved",
+    "required": true,
+    "options": [
+     "Rifle (INSAS / AK series)",
+     "Pistol",
+     "Carbine / SMG",
+     "LMG / MMG",
+     "Other"
+    ]
+   },
+   {
+    "id": "activity",
+    "label": "Activity at the time",
+    "required": true,
+    "options": [
+     "Loading",
+     "Unloading / clearing",
+     "Cleaning",
+     "Handing / taking over",
+     "On guard / sentry",
+     "Range practice",
+     "Carrying / transit",
+     "Other"
+    ]
+   },
+   {
+    "id": "suspectedCause",
+    "label": "Suspected cause",
+    "required": true,
+    "options": [
+     "Weapon defect",
+     "Ammunition defect",
+     "Clearing drill not followed",
+     "Handling error",
+     "Fatigue",
+     "Horseplay / careless handling",
+     "Distraction",
+     "Unknown"
+    ]
+   },
+   {
+    "id": "weaponDefect",
+    "label": "Was a weapon defect found on inspection?",
+    "required": true,
+    "options": [
+     "Yes",
+     "No",
+     "Not yet inspected"
+    ]
+   },
+   {
+    "id": "clearingDrill",
+    "label": "Was the clearing drill carried out?",
+    "required": true,
+    "options": [
+     "Yes",
+     "No",
+     "Unknown"
+    ]
+   },
+   {
+    "id": "severity",
+    "label": "Outcome",
+    "required": true,
+    "options": [
+     "No injury",
+     "Property damage",
+     "Minor injury",
+     "Serious injury",
+     "Fatal"
+    ]
+   }
+  ],
+  "analytics": {
+   "severity": {
+    "field": "severity",
+    "levels": [
+     "No injury",
+     "Property damage",
+     "Minor injury",
+     "Serious injury",
+     "Fatal"
+    ],
+    "weights": [
+     1,
+     2,
+     4,
+     10,
+     25
+    ],
+    "injuryFrom": 2,
+    "criticalFrom": 3,
+    "criticalPhrase": "serious injury or death"
+   },
+   "breakdowns": [
+    {
+     "field": "locationType",
+     "label": "Location"
+    },
+    {
+     "field": "weaponType",
+     "label": "Weapon"
+    },
+    {
+     "field": "activity",
+     "label": "Activity"
+    },
+    {
+     "field": "suspectedCause",
+     "label": "Suspected cause"
+    },
+    {
+     "field": "weaponDefect",
+     "label": "Defect found"
+    },
+    {
+     "field": "clearingDrill",
+     "label": "Clearing drill done"
+    }
+   ],
+   "risk": {
+    "field": "clearingDrill",
+    "exposed": "No",
+    "unexposed": "Yes",
+    "label": "the clearing drill was skipped"
+   },
+   "top": [
+    {
+     "field": "suspectedCause",
+     "minShare": 0.3,
+     "tone": "warning",
+     "priority": 62,
+     "title": "Leading cause: {v}",
+     "body": "\"{v}\" is the suspected cause in {p} of incidents ({k} of {n})."
+    },
+    {
+     "field": "activity",
+     "minShare": 0.3,
+     "tone": "warning",
+     "priority": 60,
+     "title": "Most incidents during: {v}",
+     "body": "{k} of {n} incidents ({p}) happened during \"{v}\". Tighten supervision at this step."
+    },
+    {
+     "field": "locationType",
+     "minShare": 0.3,
+     "tone": "warning",
+     "priority": 59,
+     "title": "Hotspot: {v}",
+     "body": "{p} of incidents ({k} of {n}) happened at \"{v}\". Focus inspections and supervision there."
+    },
+    {
+     "field": "weaponType",
+     "minShare": 0.5,
+     "tone": "info",
+     "priority": 40,
+     "title": "Most incidents involve: {v}",
+     "body": "{p} of incidents ({k} of {n}) involved \"{v}\"."
+    }
+   ],
+   "alerts": [
+    {
+     "id": "defect",
+     "q": "weaponDefect",
+     "values": [
+      "Yes"
+     ],
+     "minShare": 0.1,
+     "tone": "critical",
+     "priority": 86,
+     "title": "Weapon defects confirmed",
+     "body": "A weapon defect was found in {k} of {n} incidents ({p}). Check other weapons of the same type and batch."
+    },
+    {
+     "id": "skipped",
+     "q": "clearingDrill",
+     "values": [
+      "No"
+     ],
+     "minShare": 0.2,
+     "tone": "critical",
+     "priority": 82,
+     "title": "Clearing drill skipped",
+     "body": "The clearing drill was not carried out in {k} of {n} incidents ({p})."
+    }
+   ],
+   "cross": [
+    {
+     "id": "faulty",
+     "surveyItem": "k1",
+     "field": "weaponDefect",
+     "values": [
+      "Yes"
+     ],
+     "tone": "info",
+     "priority": 48,
+     "title": "Perception vs reports: faulty weapons",
+     "body": "{c} of surveyed personnel rate faulty weapons as a major cause; a defect was confirmed in {p} of reported incidents ({k} of {n})."
+    },
+    {
+     "id": "drill",
+     "surveyItem": "k5",
+     "field": "clearingDrill",
+     "values": [
+      "No"
+     ],
+     "tone": "info",
+     "priority": 47,
+     "title": "Perception vs reports: clearing drill",
+     "body": "{c} of surveyed personnel rate skipping the clearing drill as a major cause; it was skipped in {p} of reported incidents ({k} of {n})."
+    }
+   ],
+   "themes": [
+    {
+     "theme": "Weapon defect",
+     "keys": [
+      "defect",
+      "faulty",
+      "worn",
+      "spring",
+      "sear",
+      "safety",
+      "catch",
+      "selector",
+      "jam",
+      "broken"
+     ]
+    },
+    {
+     "theme": "Clearing drill / unloading",
+     "keys": [
+      "clear",
+      "unload",
+      "chamber",
+      "bay",
+      "drill"
+     ]
+    },
+    {
+     "theme": "Handing / taking over",
+     "keys": [
+      "handing",
+      "taking",
+      "handover",
+      "change",
+      "relief"
+     ]
+    },
+    {
+     "theme": "Fatigue / night duty",
+     "keys": [
+      "tired",
+      "fatigue",
+      "sleep",
+      "night",
+      "hours"
+     ]
+    },
+    {
+     "theme": "Horseplay / carelessness",
+     "keys": [
+      "horse",
+      "joke",
+      "careless",
+      "casual",
+      "playing"
+     ]
+    },
+    {
+     "theme": "Cleaning",
+     "keys": [
+      "clean",
+      "oil"
+     ]
+    },
+    {
+     "theme": "Phone / distraction",
+     "keys": [
+      "phone",
+      "mobile",
+      "distract"
+     ]
+    },
+    {
+     "theme": "Injury",
+     "keys": [
+      "injur",
+      "wound",
+      "hospital",
+      "bleed",
+      "hit"
+     ]
+    }
+   ]
+  }
+ }
+}

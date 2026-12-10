@@ -2,7 +2,7 @@ import { analyzeSurveys } from './survey';
 import { analyzeAccidents } from './accident';
 import { surveyInsights, accidentInsights, crossInsights } from './insights';
 
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 
 // filters: { rankGroup: 'all'|'Officers'|'Airmen', command: 'all'|'WAC'..., days: 0|30|90, now }
 export function analyze(surveys, accidents, filters) {

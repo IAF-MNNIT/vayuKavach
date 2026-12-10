@@ -7,3 +7,10 @@ backend-node/data/uploads/
 keys/
 *.jks
 keystore.properties
+backend-node/data/mentalSurveys.json
+backend-node/data/firingSurveys.json
+backend-node/data/firingReports.json
+backend-node/data/*.tmp
+backend-node/data/*.corrupt-*
+tests/.engine/
+backend-node/data/mentalSurveys.published.json

@@ -35,6 +35,15 @@ export const SEQ = ['#EEF2FF', '#C7D2FE', '#93A8F8', '#4F6FE6', '#1D4ED8', '#003
 // Diverging Likert ramp: amber pole - neutral gray midpoint - blue pole
 export const DIV = ['#B45309', '#F2B45A', '#CBD5E1', '#7FA3F0', '#1D4ED8'];
 export const SEVERITY_COLOR = { 'Minor': '#B45309', 'Moderate Injury': '#EA580C', 'Critical': '#DC2626' };
+// Module accents (icons, kickers, chart highlights). Primary actions stay Air Force Blue everywhere.
+export const MOD = {
+  road: { color: '#00308F', bg: '#DCE1FF' },
+  mental: { color: '#0F766E', bg: '#CCFBF1' },
+  firing: { color: '#4D5B23', bg: '#EAEFD6' },
+};
+// Inadvertent-firing outcome colours: red only for serious injury / fatality (critical severity)
+export const FIRING_SEVERITY_COLOR = { 'No injury': '#64748B', 'Property damage': '#B45309', 'Minor injury': '#EA580C', 'Serious injury': '#DC2626', 'Fatal': '#7F1D1D' };
+export const BAND_COLOR = { positive: '#15803D', warning: '#B45309', critical: '#DC2626' };
 export const TONE = {
   critical: { fg: '#B91C1C', bg: '#FEE2E2', icon: 'report', label: 'Critical' },
   warning: { fg: '#B45309', bg: '#FEF3C7', icon: 'warning-amber', label: 'Watch' },

@@ -4,53 +4,80 @@ import { useData, DEFAULT_SERVER } from '../store/DataContext';
 import { C, F, S, R } from '../theme';
 import { AppHeader, Card, Button, Icon, KV, tap, Chip } from '../components/ui';
 
-function toCsv(rows) {
-  const keys = []; rows.forEach(r => Object.keys(r).forEach(k => { if (keys.indexOf(k) < 0 && k !== 'photo' && k !== '_synced') keys.push(k); }));
-  const esc = v => { if (v === null || v === undefined) return ''; const s = Array.isArray(v) ? v.join('; ') : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
-  return [keys.join(',')].concat(rows.map(r => keys.map(k => esc(r[k])).join(','))).join('\n');
+// CSV for sharing from the device. Cells starting with = + - @ are prefixed with ' so spreadsheets
+// never execute them as formulas (CSV injection); internal flags, photos and service IDs are left out.
+function csvCell(v) {
+  if (v === null || v === undefined) return '';
+  let s = Array.isArray(v) ? v.join('; ') : (typeof v === 'object' ? JSON.stringify(v) : String(v));
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
+function toCsv(rows) {
+  const skip = ['photo', '_synced', '_rejected', 'serviceId'];
+  const keys = []; rows.forEach(r => Object.keys(r).forEach(k => { if (keys.indexOf(k) < 0 && skip.indexOf(k) < 0) keys.push(k); }));
+  return [keys.map(csvCell).join(',')].concat(rows.map(r => keys.map(k => csvCell(r[k])).join(','))).join('\n');
+}
+const validUrl = u => /^https?:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[^\s]*)?$/.test(u);
+const EXPORTS = [['surveys', 'Road surveys'], ['accidents', 'Road accidents'], ['firingSurveys', 'Firing surveys'], ['firingReports', 'Firing incidents']];
 
-export default function SettingsScreen({ go }) {
-  const { settings, updateSettings, sync, doSync, testServer, surveys, accidents, pending, resetLocal, notify } = useData();
+export default function SettingsScreen({ back }) {
+  const { settings, updateSettings, sync, doSync, testServer, data, pending, rejected, rejectedList, retryRejected, discardRejected, clearDevice, notify } = useData();
   const [url, setUrl] = useState(settings.serverUrl);
+  const [key, setKey] = useState(settings.apiKey || '');
   const [test, setTest] = useState(null);
+  const u = url.trim();
 
   const runTest = async () => {
+    if (!validUrl(u)) { setTest({ ok: false, error: 'Enter a valid address starting with http:// or https://' }); tap('error'); return; }
     setTest({ busy: true });
-    const r = await testServer(url.trim());
-    setTest(r); tap(r.ok ? 'success' : 'error');
+    const r = await testServer(u, key.trim());
+    setTest(r); tap(r.ok && r.keyOk ? 'success' : 'error');
   };
-  const save = async () => { updateSettings({ serverUrl: url.trim() }); notify('Server address saved', 'info'); setTimeout(() => doSync({ announce: true }), 100); };
-  const exportCsv = async kind => {
-    try { await Share.share({ title: `${kind}.csv`, message: toCsv(kind === 'surveys' ? surveys : accidents) }); } catch (e) { /* cancelled */ }
+  const save = () => {
+    if (!validUrl(u)) { Alert.alert('Invalid address', 'Enter an address like http://192.168.1.5:4000'); return; }
+    updateSettings({ serverUrl: u, apiKey: key.trim() }); notify('Server settings saved', 'info');
+    setTimeout(() => doSync({ announce: true }), 150);
   };
+  const exportCsv = async (kind, label) => {
+    if (!data[kind].length) { notify('No ' + label.toLowerCase() + ' on this device', 'info'); return; }
+    try { await Share.share({ title: `${kind}.csv`, message: toCsv(data[kind]) }); } catch (e) { /* cancelled */ }
+  };
+  const confirmClear = () => Alert.alert('Delete all data on this device?',
+    'This permanently deletes every survey, report and draft stored on this phone, including anything not yet uploaded. Data already on the command server is not affected and will download again at the next sync.',
+    [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: clearDevice }]);
 
+  const h = test && test.ok ? test.h : null;
   return (
     <View style={{ flex: 1 }}>
-      <AppHeader kicker="Configuration" title="Settings & Sync" onBack={() => go('dashboard')} />
+      <AppHeader kicker="Configuration" title="Settings & Sync" onBack={back} />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         <Card style={{ gap: S.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Icon name="dns" color={C.primary} /><Text style={F.title}>Command server (Node + Java)</Text></View>
           <Text style={F.body}>The app works fully offline. Point it to backend-node to sync records between devices and use the Java analytics engine.</Text>
-          <TextInput value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url"
-            style={{ minHeight: 46, borderWidth: 1, borderColor: C.outlineVariant, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: C.white, color: C.text, fontFamily: 'monospace' }} />
+          <TextInput value={url} onChangeText={t => { setUrl(t); setTest(null); }} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={200} accessibilityLabel="Server address"
+            style={{ minHeight: 46, borderWidth: 1, borderColor: u && !validUrl(u) ? C.alert : C.outlineVariant, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: C.white, color: C.text, fontFamily: 'monospace' }} />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-            <Chip label="Emulator · 10.0.2.2" onPress={() => setUrl('http://10.0.2.2:4000')} />
-            <Chip label="localhost" onPress={() => setUrl('http://localhost:4000')} />
-            <Chip label="Default" onPress={() => setUrl(DEFAULT_SERVER)} />
+            <Chip label="Emulator · 10.0.2.2" onPress={() => { setUrl('http://10.0.2.2:4000'); setTest(null); }} />
+            <Chip label="localhost" onPress={() => { setUrl('http://localhost:4000'); setTest(null); }} />
+            <Chip label="Default" onPress={() => { setUrl(DEFAULT_SERVER); setTest(null); }} />
           </View>
           <Text style={F.labelSm}>On a real phone use your PC's Wi-Fi IP, e.g. http://192.168.1.5:4000 (the server prints it at start-up).</Text>
+          <Text style={F.label}>Access key (only if the server requires one)</Text>
+          <TextInput value={key} onChangeText={t => { setKey(t); setTest(null); }} autoCapitalize="none" autoCorrect={false} secureTextEntry maxLength={200} placeholder="leave empty if not required" placeholderTextColor={C.outline} accessibilityLabel="Access key"
+            style={{ minHeight: 46, borderWidth: 1, borderColor: C.outlineVariant, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: C.white, color: C.text, fontFamily: 'monospace' }} />
           <View style={{ flexDirection: 'row', gap: S.sm }}>
             <Button title={test && test.busy ? 'Testing…' : 'Test'} icon="network-check" variant="secondary" style={{ flex: 1 }} onPress={runTest} />
             <Button title="Save & sync" icon="sync" style={{ flex: 1 }} onPress={save} />
           </View>
           {test && !test.busy ? (
             test.ok ? (
-              <View style={{ backgroundColor: C.successContainer, borderRadius: R.md, padding: S.md, gap: 2 }}>
-                <Text style={[F.labelLg, { color: C.success }]}>Connected</Text>
-                <Text style={F.label}>{test.h.counts.surveys} surveys · {test.h.counts.accidents} accidents on server</Text>
-                <Text style={F.label}>Java engine: {test.h.java && test.h.java.available ? (test.h.java.jar ? 'ready ✓' : 'installed, but JAR not built') : 'not found'}</Text>
-                {test.h.java && test.h.java.version ? <Text style={F.labelSm}>{test.h.java.version}</Text> : null}
+              <View style={{ backgroundColor: test.keyOk ? C.successContainer : C.warningContainer, borderRadius: R.md, padding: S.md, gap: 2 }}>
+                <Text style={[F.labelLg, { color: test.keyOk ? C.success : C.warning }]}>{test.keyOk ? 'Connected' : 'Connected, but the access key was rejected'}</Text>
+                {h.counts ? <Text style={F.label}>Road {h.counts.surveys} surveys · {h.counts.accidents} accidents</Text> : null}
+                {h.counts ? <Text style={F.label}>Mental health {h.counts.mentalSurveys} responses · Firing {h.counts.firingSurveys} surveys · {h.counts.firingReports} incidents</Text> : null}
+                {h.java ? <Text style={F.label}>Java engine: {h.java.available ? (h.java.jar ? 'ready ✓' : 'installed, but JAR not built') : 'not found'}</Text> : null}
+                {h.java && h.java.version ? <Text style={F.labelSm}>{h.java.version}</Text> : null}
+                <Text style={F.labelSm}>Access key {h.auth && h.auth.apiKey ? 'required by this server' : 'not required'}</Text>
               </View>
             ) : <View style={{ backgroundColor: C.alertContainer, borderRadius: R.md, padding: S.md }}><Text style={[F.labelLg, { color: C.alertDark }]}>Not reachable: {test.error}</Text><Text style={F.labelSm}>Is `npm start` running in backend-node? Is the firewall allowing port 4000?</Text></View>
           ) : null}
@@ -65,20 +92,40 @@ export default function SettingsScreen({ go }) {
           <KV k="Connection" v={sync.status} />
           <KV k="Last sync" v={sync.lastSync ? new Date(sync.lastSync).toLocaleTimeString('en-IN') : 'never'} />
           <KV k="Analytics engine" v={sync.java ? 'Java (server)' : 'On-device JS'} />
-          <KV k="Surveys on device" v={String(surveys.length)} mono />
-          <KV k="Accident reports on device" v={String(accidents.length)} mono />
+          <KV k="Road: surveys · accidents" v={`${data.surveys.length} · ${data.accidents.length}`} mono />
+          <KV k="Firing: surveys · incidents" v={`${data.firingSurveys.length} · ${data.firingReports.length}`} mono />
+          <KV k="Mental health (not yet uploaded)" v={String(data.mentalSurveys.length)} mono />
           <KV k="Waiting to upload" v={String(pending)} mono />
+          {rejected ? <KV k="Rejected by server (kept here)" v={String(rejected)} mono /> : null}
         </Card>
 
+        {rejectedList.length ? (
+          <Card style={{ gap: S.sm, backgroundColor: C.warningContainer, borderColor: '#FCD34D' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Icon name="warning-amber" color={C.warning} /><Text style={F.title}>Not accepted by the server</Text></View>
+            <Text style={F.body}>These records are kept on this phone. Retry after the issue is fixed, or discard them.</Text>
+            {rejectedList.slice(0, 10).map(x => (
+              <View key={x.kind + x.id} style={{ gap: 2 }}>
+                <Text style={F.mono}>{x.id}</Text>
+                <Text style={F.labelSm}>{String(x.reason).slice(0, 200)}</Text>
+              </View>
+            ))}
+            <View style={{ flexDirection: 'row', gap: S.sm }}>
+              <Button title="Retry" icon="sync" variant="secondary" small style={{ flex: 1 }} onPress={retryRejected} />
+              <Button title="Discard" icon="delete" variant="danger" small style={{ flex: 1 }} onPress={() => Alert.alert('Discard rejected records?', 'They will be deleted from this phone.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: discardRejected }])} />
+            </View>
+          </Card>
+        ) : null}
+
         <Card style={{ gap: S.sm }}>
-          <Text style={F.title}>Data</Text>
-          <View style={{ flexDirection: 'row', gap: S.sm }}>
-            <Button title="Export surveys" icon="file-download" variant="secondary" small style={{ flex: 1 }} onPress={() => exportCsv('surveys')} />
-            <Button title="Export reports" icon="file-download" variant="secondary" small style={{ flex: 1 }} onPress={() => exportCsv('accidents')} />
+          <Text style={F.title}>Data on this device</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
+            {EXPORTS.map(([k, l]) => <Button key={k} title={l} icon="file-download" variant="secondary" small style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => exportCsv(k, l)} />)}
           </View>
-          <Button title="Delete all data" icon="delete-sweep" variant="danger" small onPress={() => Alert.alert('Delete all data?', 'This permanently deletes every survey and accident report on this device (and on the server, if connected).', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: resetLocal }])} />
+          <Text style={F.labelSm}>Mental-health responses are never exported from the phone; they leave the device only through anonymous upload.</Text>
+          <Button title="Delete all data on this device" icon="delete-sweep" variant="danger" small onPress={confirmClear} />
+          <Text style={F.labelSm}>Server data is managed by the administrator (backend-node: npm run reset-data).</Text>
         </Card>
-        <Text style={[F.labelSm, { textAlign: 'center' }]}>IAF Survey & Insights · prototype v1.0.0 · statistics engine: classical, deterministic (no AI/ML)</Text>
+        <Text style={[F.labelSm, { textAlign: 'center' }]}>Vayu Kavach · v1.1.0 · statistics engine: classical, deterministic (no AI/ML)</Text>
       </ScrollView>
     </View>
   );

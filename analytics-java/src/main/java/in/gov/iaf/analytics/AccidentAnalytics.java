@@ -114,8 +114,8 @@ public final class AccidentAnalytics {
         int last30 = 0, prev30 = 0; for (Map<String, Object> r : rows) { long g = now - t(r, "incidentAt"); if (g <= 30 * 86400000L) last30++; else if (g <= 60 * 86400000L) prev30++; }
         out.put("trend", m("months", labels, "counts", mc, "slope", reg[0], "p", reg[3], "r2", reg[2],
                 "meanGapDays", gaps.length > 0 ? Stats.mean(gaps) : null,
-                "daysSinceLastCritical", lastCrit == Long.MIN_VALUE ? null : (double) Math.floorDiv(now - lastCrit, 86400000L),
-                "daysSinceLast", (double) Math.floorDiv(now - times.get(times.size() - 1), 86400000L), "last30", (double) last30, "prev30", (double) prev30));
+                "daysSinceLastCritical", lastCrit == Long.MIN_VALUE ? null : (double) Math.max(0L, Math.floorDiv(now - lastCrit, 86400000L)), // clamp: clocks ahead
+                "daysSinceLast", (double) Math.max(0L, Math.floorDiv(now - times.get(times.size() - 1), 86400000L)), "last30", (double) last30, "prev30", (double) prev30));
 
         // reporting
         List<Double> lags = new ArrayList<>(); int anon = 0, photo = 0;

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, CAT, SEVERITY_COLOR, DIV } from '../theme';
@@ -12,7 +12,7 @@ const CONTRIB = ['Not a cause', 'Minor', 'Moderate', 'Major', 'Very major'];
 const FREQ = ['Always', 'Most', 'Sometimes', 'Rarely', 'Never'];
 
 // Card wrapper: title, method note, and a table-view toggle for every chart
-function ChartCard({ title, sub, method, table, children, right }) {
+export function ChartCard({ title, sub, method, table, children, right }) {
   const [mode, setMode] = useState('chart');
   return (
     <Card style={{ gap: S.md }}>
@@ -111,11 +111,11 @@ function Overview({ ins, setTab }) {
     </View>
   );
 }
-function Kpi({ label, value, icon, color = C.primary, decimals = 0, sub, onPress }) {
+export function Kpi({ label, value, icon, color = C.primary, decimals = 0, sub, onPress }) {
   return (
     <Card onPress={onPress} style={{ width: '100%', minWidth: 150, flexGrow: 1, flexBasis: '45%', gap: 4 }}>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.labelSm, { textTransform: 'uppercase', flex: 1 }]}>{label}</Text><Icon name={icon} size={18} color={color} /></View>
-      <AnimatedNumber value={value} decimals={decimals} style={F.metric} />
+      {typeof value === 'number' ? <AnimatedNumber value={value} decimals={decimals} style={F.metric} /> : <Text style={F.metric}>{value}</Text>}
       {sub ? <Text style={F.labelSm}>{sub}</Text> : null}
     </Card>
   );
@@ -306,7 +306,7 @@ function AccidentTab({ a, list, open, go }) {
         <Kpi label="Reported incidents" value={a.n} icon="report" color={C.alert} />
         <Kpi label="Critical" value={a.severity[2].count} icon="emergency" color={C.alert} sub={`${pc(a.injuryRate)} involved injury`} />
         <Kpi label="People injured" value={a.casualties} icon="personal-injury" color={C.warning} />
-        <Kpi label="Days since last critical" value={tr.daysSinceLastCritical === null ? 0 : tr.daysSinceLastCritical} icon="timer" sub={`a report every ${fx(tr.meanGapDays, 1)} days`} />
+        <Kpi label="Days since last critical" value={tr.daysSinceLastCritical === null ? '–' : tr.daysSinceLastCritical} icon="timer" sub={tr.daysSinceLastCritical === null ? 'none recorded' : `a report every ${fx(tr.meanGapDays, 1)} days`} />
       </View>
       <Card style={{ backgroundColor: C.alertContainer, borderColor: '#FCA5A5', flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         <Icon name="add-alert" color={C.alert} />

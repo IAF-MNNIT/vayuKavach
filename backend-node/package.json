@@ -9,9 +9,10 @@
     "dev": "node --watch src/server.js",
     "reset-data": "node src/server.js --reset-only"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "cors": "^2.8.5",
     "express": "^4.21.2"
   }
 }

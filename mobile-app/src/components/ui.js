@@ -3,7 +3,9 @@ import { Animated, Easing, Pressable, StyleSheet, Text, View, Modal, ScrollView,
 import { MaterialIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 import { C, F, R, S, TONE } from '../theme';
+import { GradientFill, Glow } from './motion';
 
 export const Icon = ({ name, size = 20, color = C.text, style }) => <MaterialIcons name={name} size={size} color={color} style={style} />;
 
@@ -55,9 +57,11 @@ export function Button({ title, icon, onPress, variant = 'primary', style, disab
     ghost: { bg: 'transparent', fg: C.primary, bd: 'transparent' },
     danger: { bg: C.alertContainer, fg: C.onAlertContainer, bd: '#FCA5A5' },
   }[variant];
+  const grad = variant === 'primary' ? [C.royal, C.primary] : variant === 'alert' ? ['#EF4444', C.alertDark] : null;
   return (
     <PressableScale disabled={disabled} onPress={onPress} accessibilityLabel={title}
-      style={[st.btn, small && st.btnSmall, { backgroundColor: v.bg, borderColor: v.bd }, style]}>
+      style={[st.btn, small && st.btnSmall, { backgroundColor: v.bg, borderColor: v.bd, overflow: 'hidden' }, style]}>
+      {grad ? <GradientFill colors={grad} /> : null}
       {icon ? <Icon name={icon} size={small ? 16 : 20} color={v.fg} /> : null}
       <Text style={[F.labelLg, { color: v.fg }, small && { fontSize: 13 }]}>{title}</Text>
     </PressableScale>
@@ -169,10 +173,12 @@ export function PulseDot({ color = C.sky, size = 8 }) {
   );
 }
 
-export function AppHeader({ title, kicker = 'Indian Air Force', right, onBack, children }) {
+export function AppHeader({ title, kicker = 'Indian Air Force', right, onBack, children, accent = C.sky }) {
   const ins = useSafeAreaInsets();
   return (
-    <View style={[st.header, { paddingTop: ins.top + S.md }]}>
+    <View style={[st.header, { paddingTop: ins.top + S.md, overflow: 'hidden' }]}>
+      <GradientFill colors={[C.navy, '#0A2463', '#00308F']} />
+      <Glow color={accent} opacity={0.32} cx="92%" cy="0%" r="75%" />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
         {onBack ? (
           <PressableScale onPress={onBack} style={st.iconBtn} accessibilityLabel="Back"><Icon name="arrow-back" color={C.white} /></PressableScale>
@@ -188,16 +194,17 @@ export function AppHeader({ title, kicker = 'Indian Air Force', right, onBack, c
   );
 }
 
-// Abstract roundel-style emblem placeholder (not an official insignia)
+// Vayu Kavach emblem ("air shield"): the same artwork as the launcher icon (original design, not an official insignia)
+const SHIELD = 'M512 250 C584 292 646 302 708 300 L708 518 C708 642 622 726 512 778 C402 726 316 642 316 518 L316 300 C378 302 440 292 512 250 Z';
+const ARROW = 'M512 352 L612 598 L512 546 L412 598 Z';
+const CHEVRON = 'M512 600 L592 664 L512 640 L432 664 Z';
 export function Emblem({ size = 40 }) {
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.6)', alignItems: 'center', justifyContent: 'center' }}>
-      <View style={{ width: size * 0.7, height: size * 0.7, borderRadius: size, borderWidth: 2, borderColor: C.sky, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ width: size * 0.42, height: size * 0.42, borderRadius: size, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
-          <View style={{ width: size * 0.2, height: size * 0.2, borderRadius: size, backgroundColor: C.primary }} />
-        </View>
-      </View>
-    </View>
+    <Svg width={size} height={size} viewBox="262 236 500 560" accessibilityLabel="Vayu Kavach">
+      <Path d={SHIELD} fill="#F4F8FF" />
+      <Path d={ARROW} fill={C.primary} />
+      <Path d={CHEVRON} fill={C.sky} />
+    </Svg>
   );
 }
 

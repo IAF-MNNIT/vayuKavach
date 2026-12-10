@@ -177,23 +177,24 @@ export function Columns({ values, labels, height = 120, colorFor, format = v => 
 }
 
 // ---------------- Gauge (0..100) ----------------
-export function Gauge({ value, inside, size = 200, label }) {
+export function Gauge({ value, inside, size = 200, label, lowLabel = '0 safe', highLabel = '100 risky' }) {
   const g = useGrow([value]);
   const r = size / 2 - 16, cx = size / 2, cy = size / 2;
   const a = v => Math.PI + (Math.max(0, Math.min(100, v)) / 100) * Math.PI;
   const pt = v => [cx + r * Math.cos(a(v)), cy + r * Math.sin(a(v))];
   const band = (from, to, col) => { const [x0, y0] = pt(from), [x1, y1] = pt(to); return <Path d={`M ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1}`} stroke={col} strokeWidth={14} fill="none" />; };
   const [nx, ny] = [cx + (r - 22) * Math.cos(a(value * g)), cy + (r - 22) * Math.sin(a(value * g))];
-  const [ix, iy] = pt(inside);
+  const hasInside = typeof inside === 'number' && isFinite(inside);
+  const [ix, iy] = hasInside ? pt(inside) : [0, 0];
   return (
     <View style={{ alignItems: 'center' }}>
       <Svg width={size} height={size / 2 + 20}>
         {band(0, 24.5, '#BBF7D0')}{band(25.5, 49.5, '#FDE68A')}{band(50.5, 100, '#FECACA')}
-        <Circle cx={ix} cy={iy} r={6} fill={C.primary} stroke={C.white} strokeWidth={2} />
+        {hasInside ? <Circle cx={ix} cy={iy} r={6} fill={C.primary} stroke={C.white} strokeWidth={2} /> : null}
         <Line x1={cx} y1={cy} x2={nx} y2={ny} stroke={C.navy} strokeWidth={4} strokeLinecap="round" />
         <Circle cx={cx} cy={cy} r={8} fill={C.navy} />
-        <SvgText x={16} y={cy + 16} fontSize={10} fill={C.textMuted}>0 safe</SvgText>
-        <SvgText x={size - 16} y={cy + 16} fontSize={10} fill={C.textMuted} textAnchor="end">100 risky</SvgText>
+        <SvgText x={16} y={cy + 16} fontSize={10} fill={C.textMuted}>{lowLabel}</SvgText>
+        <SvgText x={size - 16} y={cy + 16} fontSize={10} fill={C.textMuted} textAnchor="end">{highLabel}</SvgText>
       </Svg>
       <Text style={[F.metric, { marginTop: -6 }]}>{Math.round(value * g)}<Text style={F.label}> /100</Text></Text>
       {label ? <Text style={F.label}>{label}</Text> : null}
@@ -205,7 +206,8 @@ export function Gauge({ value, inside, size = 200, label }) {
 export function BoxPlots({ groups, max = 100 }) {
   const [w, setW] = useState(300);
   const g = useGrow([groups.map(x => x.median).join(',')]);
-  const lw = 92, iw = w - lw - 8; const X = v => lw + (v / max) * iw;
+  const lw = 124, iw = w - lw - 8; const X = v => lw + (v / max) * iw;
+  const short = (t, n) => { const s = String(t); const lbl = s.length > 15 ? s.slice(0, 14) + '…' : s; return lbl + ' (' + n + ')'; };
   return (
     <View onLayout={e => setW(e.nativeEvent.layout.width)}>
       <Svg width={w} height={groups.length * 30 + 18}>
@@ -217,7 +219,7 @@ export function BoxPlots({ groups, max = 100 }) {
           const y = i * 30 + 15;
           return (
             <G key={gr.label}>
-              <SvgText x={0} y={y + 4} fontSize={11} fill={C.text}>{gr.label} <SvgText fill={C.textMuted}>(n={gr.n})</SvgText></SvgText>
+              <SvgText x={0} y={y + 4} fontSize={11} fill={C.text}>{short(gr.label, gr.n)}</SvgText>
               {gr.n > 0 ? (
                 <G opacity={g}>
                   <Line x1={X(gr.min)} x2={X(gr.max)} y1={y} y2={y} stroke={C.outline} strokeWidth={1.5} />

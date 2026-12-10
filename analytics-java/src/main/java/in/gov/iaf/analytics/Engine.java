@@ -14,11 +14,12 @@ import static in.gov.iaf.analytics.Json.m;
  * Usage:
  *   java -jar iaf-analytics.jar --surveys data/surveys.json --accidents data/accidents.json
  *        [--rank all|Officers|Airmen] [--command all|WAC|...] [--days 0|30|90] [--now 2026-11-30T09:00:00Z] [--pretty]
+ *   java -jar iaf-analytics.jar --module mental|firing --schema mentalSchema.json --surveys s.json [--reports r.json] [--group all|Officer|...] [--days N]
  *
  * Reads raw JSON arrays and prints a structured insight JSON document to stdout.
  */
 public final class Engine {
-    public static final String VERSION = "1.0.0";
+    public static final String VERSION = "1.1.0";
     private static final DateTimeFormatter ISO_MS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     public static long parseTime(String s) {
@@ -54,7 +55,7 @@ public final class Engine {
     }
 
     public static void main(String[] args) throws Exception {
-        String surveys = null, accidents = null, rank = "all", command = "all"; int days = 0; long now = System.currentTimeMillis();
+        String surveys = null, accidents = null, rank = "all", command = "all", module = "road", schema = null, reports = null, group = "all"; int days = 0; long now = System.currentTimeMillis();
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--surveys": surveys = args[++i]; break;
@@ -62,6 +63,10 @@ public final class Engine {
                 case "--rank": rank = args[++i]; break;
                 case "--command": command = args[++i]; break;
                 case "--days": days = Integer.parseInt(args[++i]); break;
+                case "--module": module = args[++i]; break;
+                case "--schema": schema = args[++i]; break;
+                case "--reports": reports = args[++i]; break;
+                case "--group": group = args[++i]; break;
                 case "--now": now = parseTime(args[++i]); break;
                 case "--version": System.out.println(VERSION); return;
                 case "--help": System.out.println("java -jar iaf-analytics.jar --surveys <file> --accidents <file> [--rank all|Officers|Airmen] [--command all|WAC|...] [--days N] [--now ISO]"); return;
@@ -69,7 +74,15 @@ public final class Engine {
             }
         }
         long t0 = System.nanoTime();
-        Map<String, Object> res = analyze(load(surveys), load(accidents), rank, command, days, now);
+        Map<String, Object> res;
+        if ("road".equals(module)) res = analyze(load(surveys), load(accidents), rank, command, days, now);
+        else {
+            if (schema == null) throw new IllegalArgumentException("--schema is required for --module " + module);
+            String txt = new String(Files.readAllBytes(Paths.get(schema)), StandardCharsets.UTF_8);
+            if (txt.startsWith("﻿")) txt = txt.substring(1);
+            @SuppressWarnings("unchecked") Map<String, Object> sch = (Map<String, Object>) Json.parse(txt.trim());
+            res = Generic.analyzeModule(sch, load(surveys), load(reports), group, days, now, VERSION);
+        }
         res.put("computeMs", (System.nanoTime() - t0) / 1e6);
         PrintStream out = new PrintStream(System.out, true, "UTF-8");
         out.print(Json.write(res));

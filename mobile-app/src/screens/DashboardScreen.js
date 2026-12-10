@@ -5,6 +5,7 @@ import { C, F, S, R, SEVERITY_COLOR } from '../theme';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, Badge, SectionTitle } from '../components/ui';
 import { Sparkline } from '../charts';
 import InsightCard from '../components/InsightCard';
+import { GradientFill, Glow, Stagger, Glide } from '../components/motion';
 
 export default function DashboardScreen({ go }) {
   const { insights, surveys, accidents, sync, doSync, pending } = useData();
@@ -25,7 +26,7 @@ export default function DashboardScreen({ go }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <AppHeader title="IAF Survey & Insights" right={
+      <AppHeader kicker="Module" title="Road Safety" onBack={() => go('home')} right={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <PressableScale onPress={() => go('settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: S.sm, height: 30, borderRadius: R.full, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)' }}>
             {online ? <PulseDot size={6} /> : <Icon name="cloud-off" size={14} color="#FCD34D" />}
@@ -36,9 +37,16 @@ export default function DashboardScreen({ go }) {
       } />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.xl, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await doSync({ announce: true }); setRefreshing(false); }} />}>
-        <View style={{ gap: 4 }}>
-          <Text style={F.display}>Personnel Survey & Road Safety Portal</Text>
-          <Text style={F.body}>Standardised field data collection and command-level analytics for two-wheeler and four-wheeler safety outside AF Campus.</Text>
+        <Stagger>
+        <View style={{ gap: 4, padding: S.lg, borderRadius: R.xl, overflow: 'hidden', elevation: 3 }}>
+          <GradientFill colors={['#00308F', '#1D4ED8', '#38BDF8']} />
+          <Glow color="#FFFFFF" opacity={0.2} cx="95%" cy="0%" r="70%" />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, marginBottom: 4 }}>
+            <View style={{ width: 70, height: 26, justifyContent: 'center' }}><Glide width={50} duration={3000}><Icon name="directions-car" size={22} color={C.white} /></Glide></View>
+            <View style={{ flex: 1, height: 2, borderRadius: 1, backgroundColor: 'rgba(255,255,255,0.35)' }} />
+          </View>
+          <Text style={[F.display, { color: C.white }]}>Personnel Survey & Road Safety Portal</Text>
+          <Text style={[F.body, { color: '#E0F2FE' }]}>Standardised field data collection and command-level analytics for two-wheeler and four-wheeler safety outside AF Campus.</Text>
         </View>
 
         <View style={{ gap: S.md }}>
@@ -128,6 +136,7 @@ export default function DashboardScreen({ go }) {
           ))}
         </View>
         <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}{pending ? ` · ${pending} pending upload` : ''} · Engine: {insights.engine === 'java' ? 'Java (server)' : 'On-device'}</Text>
+        </Stagger>
       </ScrollView>
     </View>
   );
