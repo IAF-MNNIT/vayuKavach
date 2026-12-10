@@ -6,6 +6,7 @@ import { normLoc, VEHICLE, SEVERITY, WEATHER, ROAD, CATEGORY } from '../engine/a
 import { C, F, S, R, SEVERITY_COLOR } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
 import { SuccessCheck, useBackGuard } from '../components/motion';
+import { DateTimeField } from '../components/Calendar';
 
 const SEV_META = {
   'Minor': { icon: 'healing', desc: 'Property damage or scratches, no hospital visit' },
@@ -28,7 +29,6 @@ export function photoFromAsset(as) {
   }
   return { uri: as.uri, base64: as.base64, mime, width: as.width, height: as.height };
 }
-const fmt = d => d.toLocaleString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function ReportScreen({ go }) {
   const { addAccident, accidents } = useData();
@@ -61,7 +61,6 @@ export default function ReportScreen({ go }) {
   }, [accidents]);
   const matches = f.location.length >= 2 ? knownLocs.filter(l => normLoc(l.label).indexOf(normLoc(f.location)) >= 0 && normLoc(l.label) !== normLoc(f.location)) : [];
 
-  const shift = ms => { tap('select'); const d = new Date(when.getTime() + ms); if (d.getTime() > Date.now() || d.getTime() < Date.now() - 365 * 86400000) { tap('error'); return; } setWhen(d); };
   const quick = mins => { const d = new Date(Date.now() - mins * 60000); d.setSeconds(0, 0); setWhen(d); tap('select'); };
 
   const pick = async camera => {
@@ -136,14 +135,9 @@ export default function ReportScreen({ go }) {
           </Section>
 
           <Section title="Date & time of accident *" icon="schedule" onLayout={at('when')}>
-            <Text style={[F.titleLg, { color: C.primary }]}>{fmt(when)}</Text>
+            <DateTimeField value={when} onChange={d => { tap('select'); setWhen(d); }} min={new Date(Date.now() - 365 * 86400000)} max={new Date()} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
               <Chip label="Just now" onPress={() => quick(0)} /><Chip label="30 min ago" onPress={() => quick(30)} /><Chip label="2 h ago" onPress={() => quick(120)} /><Chip label="Yesterday" onPress={() => quick(24 * 60)} />
-            </View>
-            <View style={{ flexDirection: 'row', gap: S.sm }}>
-              <Stepper label="Day" onMinus={() => shift(-86400000)} onPlus={() => shift(86400000)} />
-              <Stepper label="Hour" onMinus={() => shift(-3600000)} onPlus={() => shift(3600000)} />
-              <Stepper label="15 min" onMinus={() => shift(-900000)} onPlus={() => shift(900000)} />
             </View>
             <E k="when" />
           </Section>
@@ -248,15 +242,6 @@ export function Field({ label, value, onChange, placeholder, error, autoCapitali
       {label ? <Text style={F.label}>{label}</Text> : null}
       <TextInput style={[inp, error && { borderColor: C.alert }]} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.outline} autoCapitalize={autoCapitalize} maxLength={maxLength} />
       {error ? <Text style={[F.labelSm, { color: C.alert }]}>{error}</Text> : null}
-    </View>
-  );
-}
-export function Stepper({ label, onMinus, onPlus }) {
-  return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: C.outlineVariant, borderRadius: R.md, backgroundColor: C.card }}>
-      <PressableScale onPress={onMinus} style={{ padding: 8 }} accessibilityLabel={'minus ' + label}><Icon name="chevron-left" color={C.primary} /></PressableScale>
-      <Text style={F.labelSm}>{label}</Text>
-      <PressableScale onPress={onPlus} style={{ padding: 8 }} accessibilityLabel={'plus ' + label}><Icon name="chevron-right" color={C.primary} /></PressableScale>
     </View>
   );
 }

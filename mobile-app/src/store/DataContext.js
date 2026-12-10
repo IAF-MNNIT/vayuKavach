@@ -8,6 +8,7 @@ import { analyze, ENGINE_VERSION } from '../engine';
 import { analyzeModule } from '../engine/generic';
 import { api, setApiKey } from './api';
 import { MODULES } from '../modules';
+import { present } from '../display';
 import seedSurveys from '../data/seedSurveys.json';
 import seedAccidents from '../data/seedAccidents.json';
 
@@ -144,8 +145,9 @@ export function DataProvider({ children }) {
   }, []);
   const filterKeyOf = (m, f) => m === 'road' ? `${f.rankGroup}|${f.command}|${f.days}` : `${f.group}|${f.days}`;
   const pick = (m, localRes, f) => { const r = remote[m]; return r && r.key === filterKeyOf(m, f) && r.sig === sigOf(m, data) ? r.data : localRes; };
-  const insights = pick('road', local, filters);
-  const moduleInsights = m => m === 'mental' ? pick('mental', localMental, modFilters.mental) : m === 'firing' ? pick('firing', localFiring, modFilters.firing) : insights;
+  // present() hides the metrics the screens no longer show (see src/display.js)
+  const insights = present(pick('road', local, filters), 'road');
+  const moduleInsights = m => m === 'mental' ? present(pick('mental', localMental, modFilters.mental), 'mental') : m === 'firing' ? present(pick('firing', localFiring, modFilters.firing), 'firing') : insights;
 
   // ---------- server sync ----------
   const fetchRemote = useCallback(async (base, m) => {

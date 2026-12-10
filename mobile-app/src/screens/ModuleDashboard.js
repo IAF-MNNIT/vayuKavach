@@ -1,9 +1,8 @@
 import React from 'react';
-import { ScrollView, View, Text, RefreshControl, useWindowDimensions } from 'react-native';
+import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
-import { C, F, S, R, FIRING_SEVERITY_COLOR, BAND_COLOR } from '../theme';
+import { C, F, S, R, FIRING_SEVERITY_COLOR } from '../theme';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, SectionTitle } from '../components/ui';
-import InsightCard from '../components/InsightCard';
 import { MODULES } from '../modules';
 import { GradientFill, Glow, Stagger, Breathe, Spin } from '../components/motion';
 
@@ -14,14 +13,10 @@ import { fx } from '../engine/insights';
 export default function ModuleDashboard({ go, module }) {
   const M = MODULES[module];
   const { moduleInsights, sync, doSync, pending } = useData();
-  const { width } = useWindowDimensions();
   const [refreshing, setRefreshing] = React.useState(false);
   const ins = moduleInsights(module);
   const s = ins.survey || {}; const a = ins.incident;
   const meta = M.schema.meta; const online = sync.status === 'online';
-  const ixs = (s.indices || []).filter(ix => ix.n > 0);
-  const nQuestions = M.schema.sections.reduce((n, sec) => n + sec.questions.length, 0);
-  const top = ins.insights.top;
 
   return (
     <View style={{ flex: 1 }}>
@@ -56,15 +51,8 @@ export default function ModuleDashboard({ go, module }) {
           <Card style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => go(M.insights, { tab: 'survey' })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase' }]}>Responses</Text><Icon name="fact-check" size={18} color={M.color} /></View>
             <AnimatedNumber value={s.n || 0} style={[F.metric, { marginTop: 6 }]} />
-            <Text style={F.labelSm}>{module === 'mental' ? 'anonymous' : `±${Math.round((s.marginOfError || 0) * 100)} pt margin`}</Text>
+            <Text style={F.labelSm}>{module === 'mental' ? 'anonymous' : 'collected'}</Text>
           </Card>
-          {ixs.map(ix => (
-            <Card key={ix.id} style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => go(M.insights, { tab: 'survey' })}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase', flex: 1 }]} numberOfLines={1}>{ix.short}</Text><Icon name="speed" size={18} color={BAND_COLOR[ix.bands[ix.band].tone]} /></View>
-              <AnimatedNumber value={ix.mean} style={[F.metric, { marginTop: 6, color: BAND_COLOR[ix.bands[ix.band].tone] }]} />
-              <Text style={F.labelSm}>/100 · {ix.bands[ix.band].label}</Text>
-            </Card>
-          ))}
           {a ? (
             <Card style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => go(M.insights, { tab: 'incident' })}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase' }]}>Incidents</Text><Icon name="report" size={18} color={C.alert} /></View>
@@ -87,32 +75,6 @@ export default function ModuleDashboard({ go, module }) {
             <Text style={[F.body, { flex: 1, color: C.text }]}>{meta.helpline}</Text>
           </View>
         ) : null}
-
-        {top.length ? (
-          <View>
-            <SectionTitle title="Key findings" sub="Swipe · tap a card for the statistical evidence" right={<PressableScale onPress={() => go(M.insights)}><Text style={[F.labelLg, { color: C.primary }]}>All →</Text></PressableScale>} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={width * 0.82 + S.md} decelerationRate="fast" contentContainerStyle={{ gap: S.md, paddingRight: S.lg }}>
-              {top.map(i => <InsightCard key={i.id} ins={i} compact width={width * 0.82} />)}
-            </ScrollView>
-          </View>
-        ) : null}
-
-        <View style={{ gap: S.sm }}>
-          <SectionTitle title="Questionnaire" right={<Text style={[F.label, { color: C.primary }]}>{nQuestions} questions · {M.schema.sections.length} steps</Text>} />
-          <Card style={{ backgroundColor: C.white }}>
-            <View style={{ flexDirection: 'row', gap: S.sm }}>
-              <View style={{ flex: 1, gap: 4 }}>
-                <Text style={F.title}>{meta.title}</Text>
-                <Text style={F.body}>{meta.confidentiality}</Text>
-              </View>
-              <View style={{ backgroundColor: M.bg, borderRadius: R.full, paddingHorizontal: S.sm, height: 24, justifyContent: 'center' }}><Text style={[F.mono, { color: M.color }]}>{meta.code}</Text></View>
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: C.outlineVariant, marginTop: S.md, paddingTop: S.sm }}>
-              <Text style={F.label}>Est. {meta.estMinutes}</Text>
-              <PressableScale onPress={() => go(M.survey)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}><Text style={[F.labelLg, { color: C.primary }]}>Begin</Text><Icon name="arrow-forward" size={18} color={C.primary} /></PressableScale>
-            </View>
-          </Card>
-        </View>
 
         {a && a.recent && a.recent.length ? (
           <View style={{ gap: S.sm }}>

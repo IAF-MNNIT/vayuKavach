@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useData, newId } from '../store/DataContext';
 import { PAIRS, riskOf } from '../engine/survey';
 import { indexScore, bandIndex } from '../engine/generic';
-import { C, F, S, R, DIV, BAND_COLOR } from '../theme';
+import { C, F, S, R, DIV } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
 import { MODULES } from '../modules';
 import { Confetti, SuccessCheck, useBackGuard } from '../components/motion';
@@ -301,7 +301,6 @@ const Tag = ({ icon, text, strong }) => (
 const inp = { minHeight: 46, borderWidth: 1, borderColor: C.outlineVariant, borderRadius: R.md, paddingHorizontal: S.md, backgroundColor: C.white, color: C.text, fontSize: 14 };
 
 function Completion({ done, go, onAgain }) {
-  const band = done.mine < 25 ? ['Low', C.success] : done.mine < 50 ? ['Moderate', C.warning] : ['High', C.alert];
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker="Road Traffic Accident Causes Survey" title="Submission complete" onBack={() => go('dashboard')} />
@@ -309,10 +308,8 @@ function Completion({ done, go, onAgain }) {
         <SuccessCheck />
         <Text style={F.headline}>Survey recorded</Text>
         <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is saved on this device and is now part of the live analytics.</Text>
-        <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={band[1]}>
-          <Text style={F.label}>YOUR PERSONAL RISK INDEX (OUTSIDE CAMPUS)</Text>
-          <Text style={[F.metric, { color: band[1] }]}>{Math.round(done.mine)}<Text style={F.label}> /100 · {band[0]}</Text></Text>
-          {done.pctile !== null ? <Text style={F.body}>That is higher than {Math.round(done.pctile * 100)}% of colleagues who have responded so far.</Text> : null}
+        <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={done.gaps.length ? C.warning : C.success}>
+          <Text style={F.label}>YOUR SAFETY HABITS: INSIDE VS OUTSIDE CAMPUS</Text>
           {done.gaps.length ? <Text style={[F.body, { color: C.text }]}>Your habits slip outside campus for: <Text style={{ fontWeight: '700' }}>{done.gaps.join(', ')}</Text>. The same rules protect you on leave.</Text>
             : <Text style={[F.body, { color: C.success }]}>Your safety habits stay consistent inside and outside campus. Well done.</Text>}
         </Card>
@@ -355,14 +352,6 @@ function GenericCompletion({ done, go, M, module, onAgain }) {
         <SuccessCheck color={module === 'mental' ? '#0F766E' : C.success} bg={module === 'mental' ? '#CCFBF1' : C.successContainer} />
         <Text style={F.headline}>Response recorded</Text>
         <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. {module === 'mental' ? 'Your response is anonymous: it is uploaded without your name and only ever reported as group statistics.' : 'Your response is saved on this device and is now part of the live analytics.'}</Text>
-        {done.scores.filter(x => x.mine !== null).map(x => (
-          <Card key={x.ix.id} style={{ alignSelf: 'stretch', gap: S.sm }} accent={BAND_COLOR[x.band.tone] || C.primary}>
-            <Text style={F.label}>{('Your ' + x.ix.label).toUpperCase()}</Text>
-            <Text style={[F.metric, { color: BAND_COLOR[x.band.tone] || C.text }]}>{Math.round(x.mine)}<Text style={F.label}> /100 · {x.band.label}</Text></Text>
-            <Text style={F.body}>Higher means {x.ix.higherMeans}.{x.pctile !== null ? ` That is higher than ${Math.round(x.pctile * 100)}% of earlier respondents.` : ''}</Text>
-          </Card>
-        ))}
-        {module === 'mental' ? <Text style={[F.labelSm, { textAlign: 'center' }]}>This is a self-check to help you reflect, not a medical diagnosis.</Text> : null}
         <Button title="View Data Insights" icon="insights" onPress={() => go(M.insights, { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />
         {M.report ? <Button title="Report an Inadvertent Firing" icon="report" variant="alert" onPress={() => go(M.report)} style={{ alignSelf: 'stretch' }} /> : null}
         <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />

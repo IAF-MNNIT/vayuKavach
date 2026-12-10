@@ -4,9 +4,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { useData, newId } from '../store/DataContext';
 import { C, F, S, R, FIRING_SEVERITY_COLOR } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
-import { Section, Field, Stepper, PHOTO_OPTS, photoFromAsset } from './ReportScreen';
+import { Section, Field, PHOTO_OPTS, photoFromAsset } from './ReportScreen';
 import { MODULES } from '../modules';
 import { SuccessCheck, useBackGuard } from '../components/motion';
+import { DateTimeField } from '../components/Calendar';
 
 const M = MODULES.firing;
 const R_ = M.schema.report;
@@ -20,7 +21,6 @@ const SEV_META = {
 };
 const CHIP_FIELDS = ['locationType', 'weaponType', 'activity', 'suspectedCause', 'weaponDefect', 'clearingDrill'];
 const ICONS = { locationType: 'place', weaponType: 'gps-fixed', activity: 'pan-tool', suspectedCause: 'help-outline', weaponDefect: 'build', clearingDrill: 'fact-check' };
-const fmt = d => d.toLocaleString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export default function FiringReportScreen({ go }) {
   const { addRecord } = useData();
@@ -47,7 +47,6 @@ export default function FiringReportScreen({ go }) {
     const clear = k === 'anonymous' && v ? [k, 'witnessName'] : [k];
     if (clear.some(c => errors[c])) setErrors(e => { const n = Object.assign({}, e); clear.forEach(c => delete n[c]); return n; });
   };
-  const shift = ms => { tap('select'); const d = new Date(when.getTime() + ms); if (d.getTime() > Date.now() || d.getTime() < Date.now() - 365 * 86400000) { tap('error'); return; } setWhen(d); };
   const quick = mins => { const d = new Date(Date.now() - mins * 60000); d.setSeconds(0, 0); setWhen(d); tap('select'); };
 
   const pick = async camera => {
@@ -115,14 +114,9 @@ export default function FiringReportScreen({ go }) {
           </Section>
 
           <Section title="Date & time *" icon="schedule" onLayout={at('when')}>
-            <Text style={[F.titleLg, { color: C.primary }]}>{fmt(when)}</Text>
+            <DateTimeField value={when} onChange={d => { tap('select'); setWhen(d); }} min={new Date(Date.now() - 365 * 86400000)} max={new Date()} />
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
               <Chip label="Just now" onPress={() => quick(0)} /><Chip label="30 min ago" onPress={() => quick(30)} /><Chip label="2 h ago" onPress={() => quick(120)} /><Chip label="Yesterday" onPress={() => quick(24 * 60)} />
-            </View>
-            <View style={{ flexDirection: 'row', gap: S.sm }}>
-              <Stepper label="Day" onMinus={() => shift(-86400000)} onPlus={() => shift(86400000)} />
-              <Stepper label="Hour" onMinus={() => shift(-3600000)} onPlus={() => shift(3600000)} />
-              <Stepper label="15 min" onMinus={() => shift(-900000)} onPlus={() => shift(900000)} />
             </View>
             {errors.when ? <Text style={[F.labelSm, { color: C.alert }]}>{errors.when}</Text> : null}
           </Section>

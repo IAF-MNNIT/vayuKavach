@@ -106,6 +106,7 @@ function Shell() {
       <Animated.View style={{ flex: 1, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
         <Screen go={go} back={back} params={route.params} module={mod} key={route.name + JSON.stringify(route.params)} />
       </Animated.View>
+      <View style={styles.footer}><Text style={[F.labelSm, { color: C.textMuted }]}>Developed and maintained by 820 SU</Text></View>
       {tabs ? (
         <View style={[styles.nav, { paddingBottom: Math.max(ins.bottom, S.sm) }]}>
           {tabs.map(t => {
@@ -137,6 +138,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   nav: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white, paddingHorizontal: S.md, paddingTop: S.sm, gap: 4 },
+  footer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 4, backgroundColor: C.white, borderTopWidth: 1, borderTopColor: C.outlineVariant },
   navItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2, paddingVertical: 6, borderRadius: 8 },
   dotBadge: { position: 'absolute', top: -4, right: -10, minWidth: 16, height: 16, borderRadius: 8, backgroundColor: C.warning, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
 });

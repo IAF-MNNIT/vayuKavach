@@ -3,7 +3,7 @@ import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, CAT, SEVERITY_COLOR, DIV } from '../theme';
 import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, Badge, PressableScale, AnimatedNumber, PulseDot, SectionTitle } from '../components/ui';
-import { Donut, RankedBars, LikertStack, Dumbbell, Columns, Gauge, BoxPlots, Heatmap, Clock24, StackedRows, DataTable } from '../charts';
+import { Donut, RankedBars, LikertStack, Dumbbell, Columns, Clock24, StackedRows, DataTable } from '../charts';
 import InsightCard from '../components/InsightCard';
 import { fx, fp, pc, sig, eff, fmtClock } from '../engine/insights';
 import { PERIODS, DOW } from '../engine/accident';
@@ -90,24 +90,14 @@ export default function InsightsScreen({ go, params }) {
 // ======================= OVERVIEW =======================
 function Overview({ ins, setTab }) {
   const s = ins.survey, a = ins.accident;
-  const tests = s.tests || [];
   return (
     <View style={{ gap: S.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Kpi label="Survey responses" value={s.n} icon="fact-check" onPress={() => setTab('survey')} />
         <Kpi label="Accident reports" value={a.n || 0} icon="report" color={C.alert} onPress={() => setTab('accident')} />
-        <Kpi label="Risk index (outside)" value={s.riskIndex ? s.riskIndex.mean : 0} decimals={1} icon="speed" color={C.warning} sub={s.riskIndex ? `vs ${fx(s.riskIndex.insideMean, 1)} inside` : ''} />
-        <Kpi label="Severity-weighted harm" value={a.epdoTotal || 0} decimals={1} icon="monitor-heart" color={C.alert} sub="EPDO score" />
       </View>
       <SectionTitle title="What the data says" sub="Ranked by priority · tap to see the evidence" />
       {ins.insights.cross.concat(ins.insights.top).filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i).map(i => <InsightCard key={i.id} ins={i} />)}
-      {tests.length ? (
-        <ChartCard title="Hypothesis-test battery" sub="All formal tests run on the survey, with Benjamini–Hochberg false-discovery-rate control"
-          method="Running many tests inflates false positives. The q-value is the Benjamini–Hochberg adjusted p-value: a finding with q < 0.05 stays significant even after accounting for every other test in this battery. Effect sizes: r for Wilcoxon / Mann–Whitney, ε² for Kruskal–Wallis, Cramér V for chi-square.">
-          <DataTable head={['Test', 'p', 'q (BH)', 'Effect']} rows={tests.map(t => [t.name, fx(t.p, 3), fx(t.q, 3), t.effect === null || t.effect === undefined ? '–' : fx(t.effect, 2)])} />
-          <Text style={F.labelSm}>{tests.filter(t => t.q < 0.05).length} of {tests.length} findings survive FDR correction at 5%.</Text>
-        </ChartCard>
-      ) : null}
     </View>
   );
 }
@@ -125,13 +115,11 @@ export function Kpi({ label, value, icon, color = C.primary, decimals = 0, sub, 
 function SurveyTab({ s, list, open }) {
   const [demo, setDemo] = useState('q2');
   const [q6mode, setQ6mode] = useState('mean');
-  const [ageBy, setAgeBy] = useState('byAge');
   if (!s || !s.n) return <Card><Text style={F.body}>No survey responses match these filters.</Text></Card>;
   const D = s.demographics[demo];
   const demoLabel = { q2: 'Vehicle', q3: 'Age', q5: 'Experience', q4: 'Gender', command: 'Command', q1: 'Licence', rankGroup: 'Rank group' };
   const q6items = s.q6.order.map(i => s.q6.items[i]);
   const q17items = s.q17.order.map(i => s.q17.items[i]);
-  const ri = s.riskIndex;
 
   const openItem = (it, scaleLabels, kind) => open({
     title: it.label, subtitle: `${kind} · rank ${it.rank} of ${kind === 'Behavioural factor' ? 16 : 13}`,
@@ -176,11 +164,6 @@ function SurveyTab({ s, list, open }) {
         <LikertStack items={q6items.map(i => ({ id: i.id, label: i.short, dist: i.dist, right: `net ${i.netScore >= 0 ? '+' : ''}${Math.round(i.netScore * 100)}` }))} labels={CONTRIB} onPress={it => openItem(s.q6.items.find(x => x.id === it.id), CONTRIB, 'Behavioural factor')} />
       </ChartCard>
 
-      <ChartCard title="Which causes are perceived together?" sub="Spearman rank-correlation matrix of the 16 Q6 factors"
-        method={'Each cell is Spearman ρ between two factors across respondents. Dark blue: people who rate one high also rate the other high. Orange: they move in opposite directions. Strongest pairs: ' + s.q6.topPairs.slice(0, 3).map(p => `${p.a} × ${p.b} (ρ = ${fx(p.rho, 2)})`).join('; ') + '.'}>
-        <Heatmap matrix={s.q6.corr} labels={s.q6.items.map(i => i.short)} />
-      </ChartCard>
-
       <ChartCard title="Safety compliance: inside vs outside campus" sub="Q7–Q16 · share answering the safe way · tap a row for the test"
         method="Compliant means 'Always / Most of the time' for helmet, seat-belt and pillion protection, 'Rarely / Never' for phone use and fatigue, and only 'Never' for alcohol (zero tolerance). Each person answers both settings, so we use paired tests: the Wilcoxon signed-rank test on the risk scale and the exact McNemar test on compliant/non-compliant. p-values are FDR-adjusted across the five behaviours."
         table={{ head: ['Behaviour', 'Inside', 'Outside', 'p'], rows: s.campusGap.map(g => [g.label, pc(g.complianceIn), pc(g.complianceOut), fx(g.wilcoxon.p, 3)]) }}>
@@ -208,32 +191,6 @@ function SurveyTab({ s, list, open }) {
           });
         }} />
       </ChartCard>
-
-      {ri && ri.n ? (
-        <ChartCard title="Personal Risk Index" sub="Composite 0–100 from helmet, pillion, phone, alcohol and fatigue habits outside campus"
-          method={'Each behaviour is rescaled to 0 (safest answer) to 1 (riskiest), averaged and multiplied by 100. The blue dot on the gauge marks the inside-campus average. The rise from inside to outside is tested with a paired Wilcoxon test: ' + fp(ri.shift.p) + ', r = ' + fx(ri.shift.r, 2) + '.'}
-          table={{ head: ['Band', 'Respondents'], rows: [['Low (<25)', ri.segments.low], ['Moderate (25–49)', ri.segments.moderate], ['High (50+)', ri.segments.high]] }}>
-          <Gauge value={ri.mean} inside={ri.insideMean} label={`Median ${fx(ri.median, 1)} · IQR ${fx(ri.q1, 1)}–${fx(ri.q3, 1)} · SD ${fx(ri.sd, 1)}`} />
-          <Columns values={ri.histogram} labels={['0–19', '20–39', '40–59', '60–79', '80–100']} height={100} colorFor={(v, i) => ['#16A34A', '#65A30D', '#CA8A04', '#EA580C', '#DC2626'][i]} />
-          <View style={{ flexDirection: 'row', gap: S.sm }}>
-            <Badge text={`${ri.segments.low} low`} tone="positive" /><Badge text={`${ri.segments.moderate} moderate`} tone="warning" /><Badge text={`${ri.segments.high} high`} tone="critical" />
-          </View>
-        </ChartCard>
-      ) : null}
-
-      {ri && ri.n ? (
-        <ChartCard title="Who is most at risk?" sub="Risk index distribution by group · box = middle 50%, line = median"
-          method="Kruskal–Wallis H tests whether at least one group differs (a rank-based test that is robust to small samples and skew). ε² is the effect size. The Spearman ρ trend tests whether risk changes steadily across ordered groups (age bands, experience bands)."
-          right={<View />}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            {[['byAge', 'Age'], ['byExperience', 'Experience'], ['byVehicle', 'Vehicle']].map(([k, l]) => <Chip key={k} label={l} active={ageBy === k} onPress={() => setAgeBy(k)} />)}
-          </ScrollView>
-          <BoxPlots groups={ri[ageBy].groups} />
-          <Text style={[F.body, { color: C.text }]}>Kruskal–Wallis H = {fx(ri[ageBy].h, 2)}, {fp(ri[ageBy].p)}, ε² = {fx(ri[ageBy].epsilon2, 2)}: {sig(ri[ageBy].p)}.
-            {ageBy === 'byExperience' ? ` Trend ρ = ${fx(ri.experienceTrend.rho, 2)} (${fp(ri.experienceTrend.p)}).` : ageBy === 'byAge' ? ` Trend ρ = ${fx(ri.ageTrend.rho, 2)} (${fp(ri.ageTrend.p)}).` : ''}</Text>
-          <Text style={F.labelSm}>Officers median {fx(ri.byRank.officers, 1)} vs Airmen {fx(ri.byRank.airmen, 1)} (Mann–Whitney {fp(ri.byRank.p)})</Text>
-        </ChartCard>
-      ) : null}
 
       <ChartCard title="Knowing–doing gap" sub="Of those who rate a behaviour as a MAJOR cause, the share who still do it outside campus"
         method="Conditional proportion: among respondents scoring the Q6 item 4 or 5, the share who are non-compliant on the matching outside-campus habit (Q12 phone, Q14 alcohol, Q16 fatigue). Whiskers are Wilson 95% CIs. A high value means awareness is not turning into behaviour."
@@ -320,18 +277,17 @@ function AccidentTab({ a, list, open, go }) {
           {[['severity', 'Severity'], ['vehicleType', 'Vehicle type'], ['category', 'Category'], ['weather', 'Weather'], ['road', 'Road']].map(([k, l]) => <Chip key={k} label={l} active={split === k} onPress={() => setSplit(k)} color={k === 'severity' ? C.alert : C.primary} />)}
         </ScrollView>
         <Donut key={split} data={splitData.filter(i => i.count > 0).map((i, k) => ({ label: i.label, value: i.count, color: splitColor(i.label, k) }))} center={String(a.n)} centerSub="reports" />
-        <Text style={F.labelSm}>EPDO severity-weighted harm = {fx(a.epdoTotal, 1)} (Minor 1 · Moderate 3.5 · Critical 9.5)</Text>
       </ChartCard>
 
-      <ChartCard title="High-risk locations" sub={`${a.distinctLocations} distinct locations · ranked by severity-weighted harm`}
-        method="Locations are matched case- and punctuation-insensitively. Each is tested against a uniform expectation (n ÷ locations) with a Poisson upper-tail test. Tags: HIGH RISK = 3 or more reports, or 2 or more with a critical one, or a significant excess; ELEVATED = a repeat location or any critical. Concentration: the top 20% of locations hold the share of harm shown.">
-        <Text style={[F.body, { color: C.text }]}>Top {a.concentration.topLocations} location(s) = <Text style={{ fontWeight: '700' }}>{pc(a.concentration.shareOfIncidents)}</Text> of incidents, <Text style={{ fontWeight: '700' }}>{pc(a.concentration.shareOfEpdo)}</Text> of harm</Text>
+      <ChartCard title="High-risk locations" sub={`${a.distinctLocations} distinct locations · ranked by number of reports`}
+        method="Locations are matched case- and punctuation-insensitively. Each is tested against a uniform expectation (n ÷ locations) with a Poisson upper-tail test. Tags: HIGH RISK = 3 or more reports, or 2 or more with a critical one, or a significant excess; ELEVATED = a repeat location or any critical. Concentration: the top 20% of locations hold the share of reports shown.">
+        <Text style={[F.body, { color: C.text }]}>Top {a.concentration.topLocations} location(s) = <Text style={{ fontWeight: '700' }}>{pc(a.concentration.shareOfIncidents)}</Text> of incidents</Text>
         {a.hotspots.map((h, i) => (
           <PressableScale key={h.key} scaleTo={0.98} onPress={() => open({
             title: h.location, subtitle: `${h.count} report(s) · ${h.tag}`,
             body: (
               <View style={{ gap: S.md }}>
-                <KV k="Share of all incidents" v={pc(h.share)} mono /><KV k="Critical" v={h.critical} mono /><KV k="EPDO harm score" v={fx(h.epdo, 1)} mono />
+                <KV k="Share of all incidents" v={pc(h.share)} mono /><KV k="Critical" v={h.critical} mono />
                 <KV k="Poisson P(≥ count | uniform)" v={fx(h.poissonP, 3)} mono /><KV k="Most recent" v={new Date(h.latest).toLocaleDateString('en-IN')} mono />
                 <Text style={F.labelLg}>Incidents here</Text>
                 {a.recent.filter(r => h.ids.indexOf(r.id) >= 0).map(r => <Text key={r.id} style={F.body}>• {new Date(r.incidentAt).toLocaleDateString('en-IN')}: {r.severity}. {r.description}</Text>)}
@@ -340,8 +296,8 @@ function AccidentTab({ a, list, open, go }) {
             <Text style={[F.mono, { fontSize: 16, width: 22 }]}>{i + 1}</Text>
             <View style={{ flex: 1 }}>
               <Text style={F.labelLg} numberOfLines={1}>{h.location}</Text>
-              <View style={{ height: 6, backgroundColor: C.surfaceDim, borderRadius: 3, marginTop: 4 }}><View style={{ width: (h.epdo / a.hotspots[0].epdo) * 100 + '%', height: 6, borderRadius: 3, backgroundColor: h.tag === 'HIGH RISK' ? C.alert : C.warning }} /></View>
-              <Text style={F.labelSm}>{h.count} reports · {h.critical} critical · EPDO {fx(h.epdo, 1)}</Text>
+              <View style={{ height: 6, backgroundColor: C.surfaceDim, borderRadius: 3, marginTop: 4 }}><View style={{ width: (h.count / Math.max(1, ...a.hotspots.map(x => x.count))) * 100 + '%', height: 6, borderRadius: 3, backgroundColor: h.tag === 'HIGH RISK' ? C.alert : C.warning }} /></View>
+              <Text style={F.labelSm}>{h.count} reports · {h.critical} critical</Text>
             </View>
             <Badge text={h.tag} tone={h.tag === 'HIGH RISK' ? 'critical' : h.tag === 'ELEVATED' ? 'warning' : 'info'} icon={h.tag === 'LOW' ? 'place' : undefined} />
           </PressableScale>

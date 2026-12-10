@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
-import { C, F, S, R, CAT, DIV, FIRING_SEVERITY_COLOR, BAND_COLOR } from '../theme';
+import { C, F, S, R, CAT, DIV, FIRING_SEVERITY_COLOR } from '../theme';
 import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, Badge, PressableScale, PulseDot, SectionTitle } from '../components/ui';
-import { Donut, RankedBars, LikertStack, Columns, Gauge, BoxPlots, Clock24, DataTable } from '../charts';
+import { Donut, RankedBars, LikertStack, Columns, Clock24 } from '../charts';
 import InsightCard from '../components/InsightCard';
 import { ChartCard, Kpi } from './InsightsScreen';
 import { MODULES } from '../modules';
-import { fx, fp, pc, sig, fmtClock } from '../engine/insights';
+import { fx, fp, pc, fmtClock } from '../engine/insights';
 import { PERIODS, DOW } from '../engine/accident';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -82,27 +82,18 @@ export default function ModuleInsightsScreen({ go, module, params }) {
 
 // ======================= OVERVIEW =======================
 function Overview({ ins, M, setTab }) {
-  const s = ins.survey, a = ins.incident; const ixs = (s.indices || []).filter(x => x.n > 0);
+  const s = ins.survey, a = ins.incident;
   const list = ins.insights.cross.concat(ins.insights.top).filter((x, i, arr) => arr.findIndex(y => y.id === x.id) === i);
-  const tests = s.tests || [];
   return (
     <View style={{ gap: S.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Kpi label="Survey responses" value={s.n || 0} icon="fact-check" onPress={() => setTab('survey')} />
-        {ixs.map(ix => <Kpi key={ix.id} label={ix.label} value={ix.mean} decimals={1} icon="speed" color={BAND_COLOR[ix.bands[ix.band].tone]} sub={`/100 · ${ix.bands[ix.band].label}`} onPress={() => setTab('survey')} />)}
         {a ? <Kpi label="Incident reports" value={a.n || 0} icon="report" color={C.alert} onPress={() => setTab('incident')} /> : null}
         {a && a.n ? <Kpi label="Serious or fatal" value={a.critical} icon="emergency" color={C.alert} sub={`${pc(a.injuryRate)} caused injury`} onPress={() => setTab('incident')} /> : null}
       </View>
       {s.suppressed ? <Card><Text style={F.body}>Survey results are hidden until at least {s.minCell} responses match the filters (currently {s.n}). This protects respondents' anonymity.</Text></Card> : null}
       <SectionTitle title="What the data says" sub="Ranked by priority · tap to see the evidence" />
       {list.map(i => <InsightCard key={i.id} ins={i} />)}
-      {tests.length ? (
-        <ChartCard title="Hypothesis-test battery" sub="Group differences and trends, with Benjamini–Hochberg false-discovery-rate control"
-          method="Kruskal–Wallis tests compare index scores across groups (ε² effect size); Spearman ρ checks whether scores rise along an ordered answer scale. The q-value is the Benjamini–Hochberg adjusted p-value across every test in this battery.">
-          <DataTable head={['Test', 'p', 'q (BH)', 'Effect']} rows={tests.map(t => [t.name, fx(t.p, 3), fx(t.q, 3), t.effect === null || t.effect === undefined ? '–' : fx(t.effect, 2)])} />
-          <Text style={F.labelSm}>{tests.filter(t => t.q < 0.05).length} of {tests.length} findings survive FDR correction at 5%.</Text>
-        </ChartCard>
-      ) : null}
     </View>
   );
 }
@@ -111,7 +102,6 @@ function Overview({ ins, M, setTab }) {
 function SurveyTab({ s, list, schema, M, open }) {
   const A = schema.analytics;
   const [demo, setDemo] = useState(A.demographics[0]);
-  const [byDemo, setByDemo] = useState({});
   const [gmode, setGmode] = useState({});
   const singles = Object.keys(s.categorical || {}).filter(k => A.demographics.indexOf(k) < 0);
   const [singlePick, setSingle] = useState(null);
@@ -147,39 +137,6 @@ function SurveyTab({ s, list, schema, M, open }) {
         </ScrollView>
         <Donut key={demo} data={D.items.filter(i => i.count > 0).map((i, k) => ({ label: i.label, value: i.count, color: CAT[k % CAT.length] }))} center={String(s.n)} centerSub="responses" />
       </ChartCard>
-
-      {s.indices.filter(ix => ix.n > 0).map(ix => {
-        const bd = ix.byDemo.find(b => b.q === (byDemo[ix.id] || A.demographics[0])) || ix.byDemo[0];
-        const shown = bd ? bd.groups.filter(g => g.n > 0 && !g.suppressed) : [];
-        const hidden = bd ? bd.groups.filter(g => g.suppressed) : [];
-        return (
-          <ChartCard key={ix.id} title={ix.label} sub={`Mean ${fx(ix.mean, 1)} [95% CI ${fx(ix.ciLo, 1)}–${fx(ix.ciHi, 1)}] · n = ${ix.n} · Cronbach α ${fx(ix.alpha, 2)}`}
-            method={`A 0–100 composite of the respondent's answers (higher means ${ix.higherMeans}). Positively worded items are reversed so every item points the same way. Bands: ${ix.bands.map(b => b.label).join(' / ')}. Cronbach α measures how consistently the items hang together (0.7 or more is acceptable). Group differences use the Kruskal–Wallis test; groups with fewer than ${A.minCell} responses are hidden to protect anonymity.`}
-            table={{ head: ['Band', 'n', '%'], rows: ix.bands.map(b => [b.label, b.count, pc(b.pct)]) }}>
-            <Gauge value={ix.mean} label={`${ix.bands[ix.band].label} · median ${fx(ix.median, 0)} · IQR ${fx(ix.q1, 0)}–${fx(ix.q3, 0)}`} lowLabel="0 low" highLabel="100 high" />
-            <RankedBars items={ix.bands.map(b => ({ key: b.label, label: b.label + ' band', value: b.pct, sub: String(b.count), color: BAND_COLOR[b.tone] }))} showCI={false} highlight={-1} />
-            {ix.byDemo.length ? (
-              <View style={{ gap: S.sm }}>
-                <Text style={F.labelLg}>By group</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {ix.byDemo.map(b => <Chip key={b.q} label={b.label} active={bd && bd.q === b.q} onPress={() => setByDemo(Object.assign({}, byDemo, { [ix.id]: b.q }))} />)}
-                </ScrollView>
-                {shown.length ? <BoxPlots groups={shown} /> : <Text style={F.labelSm}>Not enough responses in any group yet.</Text>}
-                {hidden.length ? <Text style={F.labelSm}>Hidden (fewer than {A.minCell} responses): {hidden.map(g => g.label).join(', ')}</Text> : null}
-                {bd ? <Text style={F.labelSm}>Kruskal–Wallis {fp(bd.p)} · ε² {fx(bd.epsilon2, 2)} · q (BH) {fx(bd.qValue, 3)}: difference is {sig(bd.p)}.</Text> : null}
-              </View>
-            ) : null}
-            {ix.links.map(l => <Text key={l.q} style={F.labelSm}>{ix.short} vs {l.label}: Spearman ρ = {fx(l.rho, 2)} ({fp(l.p)}, n = {l.n})</Text>)}
-            {ix.drivers.length ? (
-              <View style={{ gap: S.sm }}>
-                <Text style={F.labelLg}>What moves with {ix.short.toLowerCase()}</Text>
-                <RankedBars items={ix.drivers.slice(0, 6).map(d => ({ key: d.id, label: d.short, value: Math.max(0, d.rho || 0), sub: fp(d.p) }))} max={1} format={v => 'ρ ' + fx(v, 2)} showCI={false} color={M.color} />
-                <Text style={F.labelSm}>Spearman rank correlation between each {ix.drivers[0].group.toLowerCase()} item and the index.</Text>
-              </View>
-            ) : null}
-          </ChartCard>
-        );
-      })}
 
       {s.groups.map(g => {
         const mode = gmode[g.id] || 'concern';
