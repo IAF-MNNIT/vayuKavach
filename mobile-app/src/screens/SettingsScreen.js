@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { ScrollView, View, Text, TextInput, Switch, Share, Alert } from 'react-native';
 import { useData, DEFAULT_SERVER } from '../store/DataContext';
 import { C, F, S, R } from '../theme';
-import { AppHeader, Card, Button, Icon, KV, tap, Chip } from '../components/ui';
+import { AppHeader, Card, Button, Icon, KV, tap, Chip, PressableScale } from '../components/ui';
+import { useAuth } from '../store/AuthContext';
 
 // CSV for sharing from the device. Cells starting with = + - @ are prefixed with ' so spreadsheets
 // never execute them as formulas (CSV injection); internal flags, photos and service IDs are left out.
@@ -20,7 +21,8 @@ function toCsv(rows) {
 const validUrl = u => /^https?:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[^\s]*)?$/.test(u);
 const EXPORTS = [['surveys', 'Road surveys'], ['accidents', 'Road accidents'], ['firingSurveys', 'Firing surveys'], ['firingReports', 'Firing incidents']];
 
-export default function SettingsScreen({ back }) {
+export default function SettingsScreen({ back, go }) {
+  const { user } = useAuth();
   const { settings, updateSettings, sync, doSync, testServer, data, pending, rejected, rejectedList, retryRejected, discardRejected, clearDevice, notify } = useData();
   const [url, setUrl] = useState(settings.serverUrl);
   const [key, setKey] = useState(settings.apiKey || '');
@@ -51,6 +53,15 @@ export default function SettingsScreen({ back }) {
     <View style={{ flex: 1 }}>
       <AppHeader kicker="Configuration" title="Settings & Sync" onBack={back} />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <PressableScale onPress={() => go('profile')} scaleTo={0.98} accessibilityLabel="My profile"
+          style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, padding: S.md, borderRadius: R.lg, borderWidth: 1, borderColor: C.outlineVariant, backgroundColor: C.card }}>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Icon name="person" color={C.primary} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={F.labelLg} numberOfLines={1}>{user.rank} {user.name}</Text>
+            <Text style={F.label} numberOfLines={1}>{user.email}{user.role === 'admin' ? ' · Admin' : ''}</Text>
+          </View>
+          <Text style={[F.labelLg, { color: C.primary }]}>Profile</Text><Icon name="chevron-right" color={C.primary} />
+        </PressableScale>
         <Card style={{ gap: S.md }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}><Icon name="dns" color={C.primary} /><Text style={F.title}>Command server (Node + Java)</Text></View>
           <Text style={F.body}>The app works fully offline. Point it to backend-node to sync records between devices and use the Java analytics engine.</Text>

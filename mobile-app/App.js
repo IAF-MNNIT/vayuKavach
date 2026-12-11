@@ -3,6 +3,7 @@ import { Animated, BackHandler, View, Text, ActivityIndicator, StyleSheet } from
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DataProvider, useData } from './src/store/DataContext';
+import { AuthProvider, useAuth } from './src/store/AuthContext';
 import { C, F, S } from './src/theme';
 import { Icon, PressableScale, Toast, Emblem } from './src/components/ui';
 import { MODULES, moduleOf } from './src/modules';
@@ -15,6 +16,9 @@ import SettingsScreen from './src/screens/SettingsScreen';
 import ModuleDashboard from './src/screens/ModuleDashboard';
 import ModuleInsightsScreen from './src/screens/ModuleInsightsScreen';
 import FiringReportScreen from './src/screens/FiringReportScreen';
+import AuthScreen from './src/screens/AuthScreen';
+import ProfileScreen, { ForcePasswordScreen } from './src/screens/ProfileScreen';
+import AdminUsersScreen from './src/screens/AdminUsersScreen';
 import { APP_NAME, TAGLINE } from './src/brand';
 import { backGuard, Breathe, SkyBackdrop } from './src/components/motion';
 
@@ -47,7 +51,7 @@ const TABS = {
 };
 
 const SCREENS = {
-  home: HomeScreen, settings: SettingsScreen,
+  home: HomeScreen, settings: SettingsScreen, profile: ProfileScreen, 'admin.users': AdminUsersScreen,
   dashboard: DashboardScreen, survey: SurveyScreen, report: ReportScreen, insights: InsightsScreen,
   'mh.home': ModuleDashboard, 'mh.survey': SurveyScreen, 'mh.insights': ModuleInsightsScreen,
   'fw.home': ModuleDashboard, 'fw.survey': SurveyScreen, 'fw.report': FiringReportScreen, 'fw.insights': ModuleInsightsScreen,
@@ -57,13 +61,17 @@ const SCREENS = {
 function parentOf(route, from) {
   if (route.name === 'home') return null;
   if (route.name === 'settings') return from || 'home';
+  if (route.name === 'profile') return 'settings';
+  if (route.name === 'admin.users') return 'profile';
   const m = moduleOf(route.name);
   if (m && route.name !== MODULES[m].home) return MODULES[m].home;
   return 'home';
 }
 
 function Shell() {
-  const { ready, toast, pending } = useData();
+  const { ready: dataReady, toast, pending } = useData();
+  const auth = useAuth();
+  const ready = dataReady && auth.ready;
   const [route, setRoute] = useState({ name: 'home', params: {} });
   const settingsFrom = useRef(null);
   const fade = useRef(new Animated.Value(1)).current;
@@ -72,7 +80,7 @@ function Shell() {
   const go = (name, params = {}) => {
     if (!SCREENS[name]) name = 'home';
     if (name === route.name && JSON.stringify(params) === JSON.stringify(route.params)) return;
-    if (name === 'settings' && route.name !== 'settings') settingsFrom.current = route.name;
+    if (name === 'settings' && ['settings', 'profile', 'admin.users'].indexOf(route.name) < 0) settingsFrom.current = route.name;
     Animated.timing(fade, { toValue: 0, duration: 90, useNativeDriver: true }).start(() => {
       setRoute({ name, params });
       Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }).start();
@@ -86,6 +94,9 @@ function Shell() {
     });
     return () => sub.remove();
   }, [route.name]);
+  // signing out (or in as someone else) starts again from Home
+  const who = auth.session ? auth.session.user.id : null;
+  useEffect(() => { setRoute({ name: 'home', params: {} }); settingsFrom.current = null; }, [who]);
 
   if (!ready) return (
     <View style={{ flex: 1, backgroundColor: C.navy, alignItems: 'center', justifyContent: 'center', gap: S.lg }}>
@@ -94,6 +105,16 @@ function Shell() {
       <Text style={[F.headline, { color: C.white }]}>{APP_NAME}</Text>
       <Text style={[F.labelSm, { color: '#BAE6FD' }]}>{TAGLINE}</Text>
       <ActivityIndicator color={C.sky} />
+    </View>
+  );
+
+  // no session: sign-in / sign-up; temporary password from an admin reset: choose a new one first
+  if (!auth.session || auth.user.mustChangePassword) return (
+    <View style={{ flex: 1, backgroundColor: C.white }}>
+      <StatusBar style={auth.session ? 'light' : 'dark'} />
+      <View style={{ flex: 1 }}>{auth.session ? <ForcePasswordScreen /> : <AuthScreen />}</View>
+      <View style={[styles.footer, { paddingBottom: Math.max(ins.bottom, 4) }]}><Text style={[F.labelSm, { color: C.textMuted }]}>Developed and maintained by 820 SU</Text></View>
+      <Toast toast={toast} />
     </View>
   );
 
@@ -131,7 +152,7 @@ function Shell() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <DataProvider><Shell /></DataProvider>
+      <DataProvider><AuthProvider><Shell /></AuthProvider></DataProvider>
     </SafeAreaProvider>
   );
 }

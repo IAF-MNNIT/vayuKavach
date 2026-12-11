@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
-    "reset-data": "node src/server.js --reset-only"
+    "reset-data": "node src/server.js --reset-only",
+    "make-admin": "node src/makeAdmin.js"
   },
   "engines": {
     "node": ">=18"

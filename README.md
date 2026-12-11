@@ -25,6 +25,10 @@ The JavaScript engines (`mobile-app/src/engine`) and the Java engine are line-fo
 - Rule-based **plain-English insights**, prioritised, each with its statistical evidence.
 
 ## Privacy and security
+- **Sign-in (email + password, JWT).** Anyone can create an account (name, rank, service number, unit, command, email, password). Every `/api` route except health, signup and login needs `Authorization: Bearer <token>`. Passwords are stored only as scrypt hashes; tokens are HS256 JWTs valid for 30 days. Changing or resetting a password signs that account out on every device. Login and signup are limited to 10 attempts per minute per client, and a failed login never says whether the email exists.
+- **Accounts are never linked to records.** No user id, name or email is added to any survey or report; mental-health responses stay anonymous. Reports carry a witness name only if the reporter types one (and not when "Report anonymously" is on).
+- **Forgotten passwords:** an admin resets them in the app (Settings ▸ Profile ▸ Manage users). The user gets a one-time temporary password and must choose a new one at the next sign-in; until then the server allows nothing else. Make the first admin with `npm run make-admin -- their@email` (in `backend-node`, after they sign up; restart the server).
+- **Offline:** the first sign-in needs the server. After that the app works offline; records made while signed out stay on the phone and upload after the next sign-in.
 - **Mental-health responses are anonymous and upload-only.** No name or service number is asked. Once the server confirms receipt, they are deleted from the phone. The server never sends individual responses back to any device, and their CSV export needs the admin token.
 - **Minimum group size.** Survey results are hidden until enough responses match the filters (5 for mental health, 3 for firing). Breakdown groups smaller than that are reported by size only, and when the hidden remainder would still be smaller than the minimum, the next-smallest group is hidden too (complementary suppression), so "overall minus the visible groups" cannot reveal anyone.
 - **Mental health: no comparison attacks.** Its dashboard has no rank or date filters (comparing a filtered and an unfiltered view could isolate one person), and the server publishes its results in batches of 5 responses, so comparing the dashboard before and after someone submits reveals nothing. Mental-health answers are never saved as drafts on the phone.
@@ -35,7 +39,8 @@ The JavaScript engines (`mobile-app/src/engine`) and the Java engine are line-fo
 | Variable | Effect |
 |---|---|
 | `API_KEY` | When set, every `/api` route except `/api/health` (and `/uploads`) requires header `X-API-Key`. Enter the same key in the app under Settings ▸ Access key. **Set this on any shared network.** |
-| `ADMIN_TOKEN` | Enables admin-only routes (`POST /api/reset`, `DELETE /api/:kind/:id`, raw mental-health records and their CSV). Send it as header `X-Admin-Token`. When unset, those routes are disabled. |
+| `JWT_SECRET` | Secret that signs login tokens (32+ characters). If unset, a random one is generated once and kept in `data/.jwt-secret` (git-ignored). Changing it signs everyone out. |
+| `ADMIN_TOKEN` | Optional legacy admin access for scripts and tests: header `X-Admin-Token` works on admin routes (`POST /api/reset`, `DELETE /api/:kind/:id`, raw mental-health records and their CSV, user list, password reset). Admin accounts do not need it. |
 | `CORS_ORIGIN` | Allow one browser origin (only needed for the web build), e.g. `http://localhost:8081`. |
 | `PORT` | Default 4000. |
 
@@ -85,7 +90,7 @@ npm install
 npx expo install --fix
 npx expo run:android           # first build takes 5-15 minutes; installs a dev build on the emulator
 ```
-The emulator reaches your PC's backend at `http://10.0.2.2:4000`, which is already the default (Settings ▸ Test). If you set `API_KEY`, enter it in Settings ▸ Access key.
+The emulator reaches your PC's backend at `http://10.0.2.2:4000`, which is already the default. The app opens on Sign in: create an account (tap **Server** there to change the address or enter the `API_KEY` access key). To make yourself admin: `cd backend-node ; npm run make-admin -- you@example.com`, then restart the server.
 Metro on Windows may not notice file edits under `C:\iaf`; restart it with `npx expo start --clear` after changing JavaScript.
 
 ### 4. Build the release APK
@@ -111,7 +116,9 @@ Kinds: `surveys`, `accidents` (road), `mentalSurveys` (mental health), `firingSu
 - `GET /api/insights?rank=all|Officers|Airmen&command=all|WAC…&days=0|30|90` (road)
 - `GET /api/insights/mental|firing?group=all|<rank category>&days=0|30|90`
 - `GET /api/export/:kind.csv` (mentalSurveys needs admin)
-- Admin (`X-Admin-Token`): `POST /api/reset`, `DELETE /api/:kind/:id`
+- Accounts: `POST /api/auth/signup` · `POST /api/auth/login` (both return `{ token, user }`) · `GET`/`PATCH /api/auth/me` · `POST /api/auth/password` `{ current, next }`
+- Admin (admin account, or `X-Admin-Token`): `POST /api/reset`, `DELETE /api/:kind/:id`, `GET /api/admin/users`, `POST /api/admin/users/:id/reset-password` (returns a temporary password)
+- Every route except health, signup and login needs `Authorization: Bearer <token>`.
 
 ## Troubleshooting
 - **`Filename longer than 260 characters` / CMake errors:** keep the project at `C:\iaf` and enable long paths.

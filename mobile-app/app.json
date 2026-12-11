@@ -56,7 +56,8 @@
       ],
       "expo-font",
       "./plugins/withReleaseSigning",
-      "./plugins/withSafeManifest"
+      "./plugins/withSafeManifest",
+      "expo-secure-store"
     ],
     "description": "Vayu Kavach: road safety, mental wellbeing and weapon-safety surveys, incident reporting and analytics for the Indian Air Force.",
     "icon": "./assets/icon.png"

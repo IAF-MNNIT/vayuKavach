@@ -8,9 +8,11 @@ const RATE = process.argv.includes('--ratelimit');
 const DATA = path.join(__dirname, '..', 'backend-node', 'data');
 const road = require(DATA + '/surveySchema.json'), mental = require(DATA + '/mentalSchema.json'), firing = require(DATA + '/firingSchema.json');
 let pass = 0, fail = 0; const fails = [];
+let TOKEN = ''; // a test account's JWT, sent on every request unless a test sets its own Authorization header
 function ok(cond, name, extra) { if (cond) pass++; else { fail++; fails.push(name + (extra ? ' :: ' + extra : '')); } }
 async function req(method, p, body, headers = {}, raw) {
   const h = Object.assign({}, headers); if (KEY && !('X-API-Key' in h)) h['X-API-Key'] = KEY;
+  if (TOKEN && !('Authorization' in h)) h.Authorization = 'Bearer ' + TOKEN;
   let b;
   if (raw !== undefined) b = raw; else if (body !== undefined) { b = JSON.stringify(body); h['Content-Type'] = 'application/json'; }
   const r = await fetch(BASE + p, { method, headers: h, body: b });
@@ -51,6 +53,18 @@ function validAccident(extra) {
   ok(/no-store/.test(r.headers.get('cache-control') || ''), 'api no-store');
   r = await req('OPTIONS', '/api/sync', undefined, { Origin: 'http://evil.example', 'Access-Control-Request-Method': 'POST' });
   ok(!r.headers.get('access-control-allow-origin'), 'CORS closed to arbitrary origins');
+
+  // ---------- login (every data route needs a signed-in account; records are never linked to it) ----------
+  r = await req('GET', '/api/rev'); ok(r.status === 401, 'data routes need login', String(r.status));
+  r = await req('POST', '/api/sync', {}); ok(r.status === 401, 'sync needs login');
+  r = await req('GET', '/uploads/x.jpg'); ok(r.status === 401, 'uploads need login');
+  const acct = { email: 'apitest-' + RUN + '@example.com', password: 'TestPassw0rd', name: 'API Test', rank: 'Sergeant', serviceNo: 'T-' + RUN, unit: 'Test Unit', command: 'CAC' };
+  r = await req('POST', '/api/auth/signup', acct); ok(r.status === 201 && typeof r.json.token === 'string', 'signup', r.txt.slice(0, 120));
+  TOKEN = r.json && r.json.token ? r.json.token : '';
+  if (!TOKEN) { console.log('Cannot create a test account; stopping.'); process.exit(2); }
+  r = await req('GET', '/api/rev', undefined, { Authorization: 'Bearer ' + TOKEN.slice(0, -2) + 'xx' }); ok(r.status === 401, 'tampered token -> 401');
+  r = await req('GET', '/api/rev'); ok(r.status === 200, 'signed-in -> 200');
+  r = await req('GET', '/api/admin/users'); ok(r.status === 403, 'user list needs admin');
 
   if (KEY) {
     r = await req('GET', '/api/rev', undefined, { 'X-API-Key': '' }); ok(r.status === 401, 'no key -> 401');
@@ -168,7 +182,7 @@ function validAccident(extra) {
   r = await req('POST', '/api/sync', { firingReports: [d1, d2] });
   const dd = r.json && (r.json.firingReports || []).find(x => x.id === dupId);
   ok(r.status === 200 && r.json.accepted.firingReports === 1 && dd && dd.description === d1.description, 'in-batch duplicate stored once (first copy)', r.txt.slice(0, 160));
-  if (dd) { const ph = await fetch(BASE + dd.photo.serverPath, { headers: KEY ? { 'X-API-Key': KEY } : {} }); const buf = Buffer.from(await ph.arrayBuffer()); ok(buf.equals(Buffer.from(JPEG, 'base64')), 'first copy keeps its own photo bytes'); }
+  if (dd) { const ph = await fetch(BASE + dd.photo.serverPath, { headers: Object.assign({ Authorization: 'Bearer ' + TOKEN }, KEY ? { 'X-API-Key': KEY } : {}) }); const buf = Buffer.from(await ph.arrayBuffer()); ok(buf.equals(Buffer.from(JPEG, 'base64')), 'first copy keeps its own photo bytes'); }
   // a hostile id in a rejected record must not be able to forge server log lines
   r = await req('POST', '/api/sync', { firingSurveys: [{ id: 'x\nFAKE-LOG-LINE injected', timestamp: 'bad' }] });
   ok(r.status === 200 && r.json.rejected.length === 1, 'record with newline in id rejected');

@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { analyze, ENGINE_VERSION } from '../engine';
 import { analyzeModule } from '../engine/generic';
-import { api, setApiKey } from './api';
+import { api, setApiKey, hasAuthToken } from './api';
 import { MODULES } from '../modules';
 import { present } from '../display';
 import seedSurveys from '../data/seedSurveys.json';
@@ -167,6 +167,8 @@ export function DataProvider({ children }) {
   const doSync = useCallback(async (opts = {}) => {
     const { settings: st, data: d } = latest.current;
     if (!st.serverUrl) return false;
+    // no session: records stay on the device until someone signs in (they are never tied to the account)
+    if (!hasAuthToken()) { setSync(s => Object.assign({}, s, { status: 'offline', message: 'Sign in to sync with the server' })); return false; }
     if (busy.current) { again.current = true; return false; }
     busy.current = true;
     setSync(s => Object.assign({}, s, { status: 'syncing', message: 'Syncing…' }));
@@ -220,7 +222,7 @@ export function DataProvider({ children }) {
       await Promise.all(['road', 'mental', 'firing'].map(m => fetchRemote(st.serverUrl, m)));
       return true;
     } catch (e) {
-      const msg = e && e.status === 401 ? 'Server needs a valid access key (Settings)' : 'Offline: data saved on device, will sync later';
+      const msg = e && e.code === 'AUTH_REQUIRED' ? 'Sign in again to sync' : e && e.code === 'PASSWORD_CHANGE_REQUIRED' ? 'Set a new password to sync' : e && e.status === 401 ? 'Server needs a valid access key (Settings)' : 'Offline: data saved on device, will sync later';
       setSync(s => Object.assign({}, s, { status: 'offline', message: msg }));
       return false;
     } finally {
@@ -237,7 +239,7 @@ export function DataProvider({ children }) {
     doSync();
     const id = setInterval(async () => {
       const { settings: st, sync: sy } = latest.current;
-      if (!st.serverUrl || busy.current) return;
+      if (!st.serverUrl || busy.current || !hasAuthToken()) return;
       try {
         const r = await api.rev(st.serverUrl);
         // sync when offline before, when another device changed the data, or when records are still waiting to upload

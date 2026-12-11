@@ -7,9 +7,10 @@ const BASE = process.env.IAF_API || 'http://localhost:4000';
 const KEY = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '';
 const N = +(process.argv[3] || 80);
 let pass = 0, fail = 0; const fails = [];
+let TOKEN = ''; // signed in first, so the abuse reaches the routes behind the login check
 const ok = (c, name, extra) => { if (c) pass++; else { fail++; fails.push(name + (extra ? ' :: ' + extra : '')); } };
 async function send(method, p, { body, headers = {} } = {}) {
-  const h = Object.assign({}, KEY ? { 'X-API-Key': KEY } : {}, headers);
+  const h = Object.assign({}, KEY ? { 'X-API-Key': KEY } : {}, TOKEN ? { Authorization: 'Bearer ' + TOKEN } : {}, headers);
   try {
     const r = await fetch(BASE + p, { method, headers: h, body });
     const txt = await r.text(); let json = null; try { json = JSON.parse(txt); } catch (e) { /* not json */ }
@@ -21,6 +22,9 @@ let seed = 4242; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fff
 const pick = a => a[Math.floor(rnd() * a.length)];
 
 (async () => {
+  const su = await send('POST', '/api/auth/signup', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'abuse-' + Date.now().toString(36) + '@example.com', password: 'AbusePassw0rd', name: 'Abuse Test', rank: 'Sergeant', serviceNo: 'AB-1', unit: 'Test Unit', command: 'CAC' }) });
+  TOKEN = su.json && su.json.token ? su.json.token : '';
+  ok(!!TOKEN, 'test account created', su.status + ' ' + (su.txt || '').slice(0, 80));
   // 1. query-string pollution on the insight filters (arrays, nested objects, prototype keys)
   for (const q of ['/api/insights?days=30&days=90', '/api/insights?rank[]=Officers', '/api/insights?rank[$ne]=x', '/api/insights?__proto__[x]=1',
     '/api/insights/mental?group=all&group=Officer', '/api/insights/firing?group[0]=all', '/api/insights/firing?days[]=30', '/api/insights?command=WAC%00',

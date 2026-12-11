@@ -14,3 +14,5 @@ backend-node/data/*.tmp
 backend-node/data/*.corrupt-*
 tests/.engine/
 backend-node/data/mentalSurveys.published.json
+backend-node/data/users.json
+backend-node/data/.jwt-secret

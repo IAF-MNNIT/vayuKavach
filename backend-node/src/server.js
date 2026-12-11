@@ -4,8 +4,11 @@
 //
 // Security model (see README "Security"):
 //  - API_KEY (optional env): when set, every /api route except /api/health needs header X-API-Key.
-//  - ADMIN_TOKEN (optional env): required (header X-Admin-Token) for reset, delete, raw mental-health
-//    records and their CSV export. When unset, those admin routes are disabled.
+//  - Login (JWT, see auth.js): every /api route except health, signup and login needs header
+//    "Authorization: Bearer <token>". Anyone may sign up. Accounts are never linked to surveys or reports.
+//  - Admin routes (reset, delete, raw mental-health records and their CSV, user list, password reset) need
+//    an account with role "admin" (create one with `npm run make-admin -- <email>`), or the legacy
+//    ADMIN_TOKEN env sent as header X-Admin-Token. API_KEY still works as an optional extra layer.
 //  - Records are whitelisted + validated, insert-only (never overwritten), photos must be real JPEG/PNG.
 //  - Mental-health responses are upload-only: they are never sent back to devices, only aggregated
 //    statistics are, and results are suppressed below a minimum group size.
@@ -17,6 +20,8 @@ const crypto = require('crypto');
 const store = require('./store');
 const { runEngine, checkJava } = require('./javaBridge');
 const { clean } = require('./validate');
+const auth = require('./auth');
+const users = require('./users');
 
 const PORT = Number(process.env.PORT || 4000);
 const API_KEY = process.env.API_KEY || '';
@@ -73,8 +78,8 @@ app.use((req, res, next) => {
   if (CORS_ORIGIN && req.headers.origin === CORS_ORIGIN) {
     res.setHeader('Access-Control-Allow-Origin', CORS_ORIGIN);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-API-Key, X-Admin-Token');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key, X-Admin-Token');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
   }
   next();
@@ -82,9 +87,9 @@ app.use((req, res, next) => {
 
 // ---------- rate limiting (fixed 1-minute window per client IP) ----------
 const hits = new Map();
-function limiter(max) {
+function limiter(max, name) {
   return (req, res, next) => {
-    const now = Date.now(); const key = (req.socket.remoteAddress || '?') + '|' + max;
+    const now = Date.now(); const key = (req.socket.remoteAddress || '?') + '|' + (name || max);
     let h = hits.get(key);
     if (!h || now - h.start > 60000) { h = { start: now, n: 0 }; hits.set(key, h); }
     if (++h.n > max) { res.setHeader('Retry-After', '60'); return res.status(429).json({ error: 'Too many requests, slow down' }); }
@@ -100,35 +105,117 @@ function requireKey(req, res, next) {
   if (safeEq(req.get('X-API-Key') || '', API_KEY)) return next();
   return res.status(401).json({ error: 'Missing or invalid API key' });
 }
+// the signed-in account for a request: a valid, unexpired token whose account still exists and whose
+// token version still matches (a password change or reset invalidates older tokens)
+function accountOf(req) {
+  const p = auth.verifyToken(auth.bearer(req));
+  if (!p) return null;
+  const u = users.byId(p.sub);
+  return u && (u.tokenVersion || 0) === p.tv ? u : null;
+}
+const OPEN = ['/api/health', '/api/auth/signup', '/api/auth/login'];
+// while an admin-issued temporary password is in use, only these work (so the user must choose a new one)
+const PW_CHANGE_ONLY = ['/api/auth/me', '/api/auth/password'];
+function requireAuth(req, res, next) {
+  if (!req.path.startsWith('/api/') && !req.path.startsWith('/uploads/')) return next();
+  if (OPEN.indexOf(req.path) >= 0) return next();
+  const u = accountOf(req);
+  if (!u) {
+    // legacy admin header still works for admin routes (scripts, tests); requireAdmin checks it again
+    if (ADMIN_TOKEN && safeEq(req.get('X-Admin-Token') || '', ADMIN_TOKEN)) { req.legacyAdmin = true; return next(); }
+    return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
+  }
+  if (u.mustChangePassword && PW_CHANGE_ONLY.indexOf(req.path) < 0) return res.status(403).json({ error: 'Set a new password first', code: 'PASSWORD_CHANGE_REQUIRED' });
+  req.user = u;
+  next();
+}
 function requireAdmin(req, res, next) {
-  if (!ADMIN_TOKEN) return res.status(403).json({ error: 'Admin actions are disabled on this server (set ADMIN_TOKEN to enable them)' });
-  if (safeEq(req.get('X-Admin-Token') || '', ADMIN_TOKEN)) return next();
-  return res.status(403).json({ error: 'Invalid admin token' });
+  if (req.user && req.user.role === 'admin') return next();
+  if (ADMIN_TOKEN && safeEq(req.get('X-Admin-Token') || '', ADMIN_TOKEN)) return next();
+  return res.status(403).json({ error: 'Admin access required' });
 }
 
 app.use((req, res, next) => { const t = Date.now(); res.on('finish', () => console.log(`${req.method} ${req.path} -> ${res.statusCode} (${Date.now() - t} ms)`)); next(); });
 // rate limit and access key are checked BEFORE any body is parsed, so unauthorised clients cannot make the server parse large bodies
 app.use('/api', limiter(600));
 app.use(requireKey);
+app.use(requireAuth); // token checked before any body is parsed, too
 // write endpoints only accept JSON bodies (415 otherwise), then parse them with a size cap
 app.use((req, res, next) => {
-  if ((req.method === 'POST' || req.method === 'PUT') && req.path.startsWith('/api/') && req.path !== '/api/reset' && !req.is('application/json')) return res.status(415).json({ error: 'Content-Type must be application/json' });
+  if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && req.path.startsWith('/api/') && req.path !== '/api/reset' && !req.is('application/json')) return res.status(415).json({ error: 'Content-Type must be application/json' });
   next();
 });
 app.use('/api/sync', express.json({ limit: '12mb', strict: true }));            // batches of records, may include photos
 app.use(['/api/accidents', '/api/firingReports'], express.json({ limit: '4mb', strict: true })); // one report + photo
 app.use(express.json({ limit: '256kb', strict: true }));                           // everything else
-app.use('/uploads', limiter(300), (req, res, next) => { if (API_KEY && !safeEq(req.get('X-API-Key') || '', API_KEY)) return res.status(401).end(); next(); },
+app.use('/uploads', limiter(300), (req, res, next) => { if (API_KEY && !safeEq(req.get('X-API-Key') || '', API_KEY)) return res.status(401).end(); if (!req.user && !req.legacyAdmin) return res.status(401).end(); next(); },
   express.static(UPLOADS, { dotfiles: 'deny', index: false, setHeaders: r => r.setHeader('Content-Disposition', 'inline') }));
 
 const counts = () => { const c = {}; store.KINDS.forEach(k => { c[k] = store.read(k).length; }); return c; };
 
-// Health is reachable without a key, but only reveals counts / engine details to authorised callers
+// Health is reachable without a key or login, but only reveals counts / engine details to signed-in callers
 app.get('/api/health', wrap(async (req, res) => {
-  const authorised = !API_KEY || safeEq(req.get('X-API-Key') || '', API_KEY);
-  if (!authorised) return res.json({ ok: true, service: 'iaf-safety-api', auth: { apiKey: true }, time: new Date().toISOString() });
+  const keyOk = !API_KEY || safeEq(req.get('X-API-Key') || '', API_KEY);
+  const a = { apiKey: !!API_KEY, login: true };
+  const u = keyOk ? accountOf(req) : null;
+  if (!u) return res.json({ ok: true, service: 'iaf-safety-api', auth: a, time: new Date().toISOString() });
   const java = await checkJava();
-  res.json({ ok: true, service: 'iaf-safety-api', rev: store.getRev(), counts: counts(), java: { available: java.available, version: java.version, jar: java.jar }, auth: { apiKey: !!API_KEY }, time: new Date().toISOString() });
+  res.json({ ok: true, service: 'iaf-safety-api', rev: store.getRev(), counts: counts(), java: { available: java.available, version: java.version, jar: java.jar }, auth: a, time: new Date().toISOString() });
+}));
+
+// ---------- accounts ----------
+const authLimit = limiter(10, 'auth'); // login / password attempts per client per minute
+const signupLimit = limiter(10, 'signup'); // account creations per client per minute
+const session = u => ({ token: auth.issueToken(u), expiresInDays: auth.TOKEN_DAYS, user: users.publicUser(u) });
+const isObj = b => b && typeof b === 'object' && !Array.isArray(b);
+app.post('/api/auth/signup', signupLimit, wrap(async (req, res) => {
+  const b = isObj(req.body) ? req.body : {};
+  const p = auth.cleanProfile(b, false); const errors = p.errors.slice();
+  const ee = auth.checkEmail(b.email); if (ee) errors.push(ee);
+  const pe = auth.checkPassword(b.password); if (pe) errors.push(pe);
+  if (errors.length) return res.status(400).json({ error: errors[0], errors });
+  const email = users.normEmail(b.email);
+  if (users.byEmail(email)) return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+  const now = new Date().toISOString();
+  const u = Object.assign({ id: users.newId(), email, passwordHash: await auth.hashPassword(b.password), role: 'user', tokenVersion: 0, mustChangePassword: false, createdAt: now, updatedAt: now }, p.value);
+  if (!users.insert(u)) return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
+  console.log(`  new account ${u.id}`);
+  res.status(201).json(session(u));
+}));
+app.post('/api/auth/login', authLimit, wrap(async (req, res) => {
+  const b = isObj(req.body) ? req.body : {};
+  const email = typeof b.email === 'string' ? b.email : ''; const pw = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
+  const u = email.length <= 254 ? users.byEmail(email) : null;
+  const good = await auth.verifyPassword(pw, u ? u.passwordHash : null); // runs scrypt even for unknown emails
+  if (!u || !good) return res.status(401).json({ error: 'Invalid email or password' });
+  res.json(session(u));
+}));
+app.get('/api/auth/me', (req, res) => res.json({ user: users.publicUser(req.user) }));
+app.patch('/api/auth/me', (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
+  const p = auth.cleanProfile(req.body, true);
+  if (p.errors.length) return res.status(400).json({ error: p.errors[0], errors: p.errors });
+  res.json({ user: users.publicUser(users.update(req.user.id, p.value)) });
+});
+// change password: needs the current one (or the temporary one from an admin reset); signs out every other device
+app.post('/api/auth/password', authLimit, wrap(async (req, res) => {
+  if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
+  const b = isObj(req.body) ? req.body : {};
+  if (!(await auth.verifyPassword(typeof b.current === 'string' ? b.current.slice(0, 200) : '', req.user.passwordHash))) return res.status(400).json({ error: 'Current password is wrong' });
+  const pe = auth.checkPassword(b.next); if (pe) return res.status(400).json({ error: pe });
+  if (b.next === b.current) return res.status(400).json({ error: 'Choose a password different from the current one' });
+  const u = users.update(req.user.id, { passwordHash: await auth.hashPassword(b.next), tokenVersion: (req.user.tokenVersion || 0) + 1, mustChangePassword: false });
+  res.json(session(u));
+}));
+// admin: list accounts, reset a password (returns a one-time temporary password the user must change at next sign-in)
+app.get('/api/admin/users', requireAdmin, (req, res) => res.json(users.all().map(users.publicUser)));
+app.post('/api/admin/users/:id([A-Za-z0-9_-]{1,40})/reset-password', requireAdmin, wrap(async (req, res) => {
+  const u = users.byId(req.params.id);
+  if (!u) return res.status(404).json({ error: 'No such user' });
+  const temp = auth.tempPassword();
+  users.update(u.id, { passwordHash: await auth.hashPassword(temp), tokenVersion: (u.tokenVersion || 0) + 1, mustChangePassword: true });
+  console.log(`  password reset for ${u.id} by ${req.user ? req.user.id : 'admin token'}`);
+  res.json({ ok: true, user: users.publicUser(users.byId(u.id)), temporaryPassword: temp });
 }));
 app.get('/api/rev', (req, res) => res.json({ rev: store.getRev(), counts: counts() }));
 app.get('/api/schema', (req, res) => res.sendFile(path.join(store.DATA_DIR, 'surveySchema.json')));
@@ -284,5 +371,7 @@ app.listen(PORT, '0.0.0.0', async () => {
   ips.forEach(ip => console.log(`  Phone on Wi-Fi:   http://${ip}:${PORT}`));
   console.log(`  Data: road ${c.surveys} surveys / ${c.accidents} accidents · mental ${c.mentalSurveys} surveys · firing ${c.firingSurveys} surveys / ${c.firingReports} reports`);
   console.log(`  Java: ${java.available ? java.version : 'NOT FOUND'} · JAR ${java.jar ? 'ready' : 'not built yet: run analytics-java\\build.ps1'}`);
-  console.log(`  API key: ${API_KEY ? 'required' : 'not set (open on this network)'} · Admin actions: ${ADMIN_TOKEN ? 'enabled' : 'disabled'}\n`);
+  const admins = users.all().filter(u => u.role === 'admin').length;
+  console.log(`  Accounts: ${users.all().length} (${admins} admin${admins === 1 ? '' : 's'})${admins ? '' : ' · create an admin: npm run make-admin -- <email>'} · token secret from ${auth.SECRET_SOURCE}`);
+  console.log(`  API key: ${API_KEY ? 'required' : 'not set'} · Legacy ADMIN_TOKEN: ${ADMIN_TOKEN ? 'enabled' : 'disabled'}\n`);
 });
