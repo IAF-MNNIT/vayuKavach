@@ -26,6 +26,9 @@ export default function ModuleInsightsScreen({ go, module, params }) {
   useEffect(() => { if (scroll.current) scroll.current.scrollTo({ y: 0, animated: false }); }, [tab]);
   const groupQ = schema.sections.reduce((acc, s) => acc.concat(s.questions), []).find(q => q.id === A.filterField);
   const nf = (flt.group !== 'all' ? 1 : 0) + (flt.days ? 1 : 0);
+  // no survey results: mental-health figures are published only in complete batches, so after 1 to 4 new
+  // responses "no responses yet" would look as if they had been lost
+  const noSurvey = module === 'mental' ? mentalNotYet(mental) : nf ? 'No survey responses match these filters.' : 'No survey responses yet.';
   const tabs = [{ value: 'overview', label: 'Overview', icon: 'dashboard' }, { value: 'survey', label: 'Survey', icon: 'assignment' }];
   if (M.reports) tabs.push({ value: 'incident', label: 'Incidents', icon: 'report' });
 
@@ -66,9 +69,9 @@ export default function ModuleInsightsScreen({ go, module, params }) {
           ) : null}
         </View>
         )}
-        {tab === 'overview' ? <Overview ins={ins} M={M} schema={schema} setTab={setTab} /> : null}
-        {tab === 'survey' ? <SurveyTab s={ins.survey} schema={schema} M={M} open={setSheet} /> : null}
-        {tab === 'incident' && M.reports ? <IncidentTab a={ins.incident} M={M} go={go} open={setSheet} /> : null}
+        {tab === 'overview' ? <Overview ins={ins} M={M} schema={schema} setTab={setTab} filtered={nf > 0} mentalEmpty={module === 'mental' ? noSurvey : null} /> : null}
+        {tab === 'survey' ? <SurveyTab s={ins.survey} schema={schema} M={M} open={setSheet} filtered={nf > 0} emptyText={noSurvey} /> : null}
+        {tab === 'incident' && M.reports ? <IncidentTab a={ins.incident} M={M} go={go} open={setSheet} dated={!!flt.days} /> : null}
         {sync.message ? <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}</Text> : null}
       </ScrollView>
       <Sheet visible={!!sheet} onClose={() => setSheet(null)} title={sheet && sheet.title} subtitle={sheet && sheet.subtitle}>{sheet && sheet.body}</Sheet>
@@ -76,8 +79,15 @@ export default function ModuleInsightsScreen({ go, module, params }) {
   );
 }
 
+// mental health before its first published batch; m is useData().mental (received/published are null until known)
+function mentalNotYet(m) {
+  const got = m.received !== null && m.published !== null ? m.received - m.published : 0;
+  return `No figures yet. They are published after every ${m.batch} responses, so no one's answers can be singled out.` +
+    (got > 0 && got < m.batch ? ` ${got} received so far; ${m.batch - got} more needed.` : '');
+}
+
 // ======================= OVERVIEW =======================
-function Overview({ ins, M, schema, setTab }) {
+function Overview({ ins, M, schema, setTab, filtered, mentalEmpty }) {
   const s = ins.survey, a = ins.incident, L = ins.insights, m = schema.meta.module;
   const defs = schema.analytics.indices || [];
   const ixs = s.n && !s.suppressed ? (s.indices || []).filter(ix => ix.n && ix.bands) : [];
@@ -88,9 +98,10 @@ function Overview({ ins, M, schema, setTab }) {
         {a ? <Kpi label="Incident reports" value={a.n || 0} icon="report" color={C.alert} onPress={() => setTab('incident')} /> : null}
         {a && a.n ? <Kpi label="Serious or fatal" value={a.critical} icon="emergency" color={C.alert} sub={`${pc(a.injuryRate)} caused injury`} onPress={() => setTab('incident')} /> : null}
       </View>
-      {s.suppressed ? <Empty text={`Survey results are hidden until at least ${s.minCell} responses match the filters (currently ${s.n}). This protects respondents' anonymity.`} /> : null}
+      {s.suppressed ? <Empty text={`Survey results are hidden until at least ${s.minCell} responses ${filtered ? 'match the filters' : 'are in'} (currently ${s.n}). This protects respondents' anonymity.`} /> : null}
+      {!s.n && mentalEmpty ? <Empty text={mentalEmpty} /> : null}
       {ixs.map(ix => <IndexCard key={ix.id} ix={ix} def={defs.find(d => d.id === ix.id)} M={M} />)}
-      <Findings list={L.cross.concat(L.survey, L.incident)} hide={id => ixs.some(ix => id === m + '-ix-' + ix.id)} />
+      <Findings list={L.cross.concat(L.survey, L.incident)} hide={id => (!!mentalEmpty && id === m + '-s-empty') || ixs.some(ix => id === m + '-ix-' + ix.id)} />
     </View>
   );
 }
@@ -114,14 +125,14 @@ function IndexCard({ ix, def, M }) {
 }
 
 // ======================= SURVEY =======================
-function SurveyTab({ s, schema, M, open }) {
+function SurveyTab({ s, schema, M, open, filtered, emptyText }) {
   const A = schema.analytics;
   const [demo, setDemo] = useState(A.demographics[0]);
   const singles = Object.keys((s && s.categorical) || {}).filter(k => A.demographics.indexOf(k) < 0);
   const [singlePick, setSingle] = useState(null);
   const single = singlePick && singles.indexOf(singlePick) >= 0 ? singlePick : singles[0];
-  if (!s || !s.n) return <Empty text="No survey responses match these filters yet." />;
-  if (s.suppressed) return <Empty text={`Results are hidden until at least ${s.minCell} responses match these filters (currently ${s.n}). This protects respondents' anonymity.`} />;
+  if (!s || !s.n) return <Empty text={emptyText} />;
+  if (s.suppressed) return <Empty text={`Results are hidden until at least ${s.minCell} responses ${filtered ? 'match these filters' : 'are in'} (currently ${s.n}). This protects respondents' anonymity.`} />;
   const demos = A.demographics.filter(k => s.categorical[k]);
   const D = s.categorical[demos.indexOf(demo) >= 0 ? demo : demos[0]];
   const scaleLabels = sc => schema.scales[sc].points.map(p => p.label);
@@ -193,13 +204,13 @@ function SurveyTab({ s, schema, M, open }) {
 }
 
 // ======================= INCIDENTS (inadvertent firing) =======================
-function IncidentTab({ a, M, go, open }) {
+function IncidentTab({ a, M, go, open, dated }) {
   const [split, setSplit] = useState('severity');
   const [expanded, setExpanded] = useState(null);
   const [allRecent, setAllRecent] = useState(false);
   if (!a || !a.n) return (
     <View style={{ gap: S.lg }}>
-      <Empty text="No incident reports in this period." />
+      <Empty text={dated ? 'No incident reports in this period.' : 'No incident reports yet.'} />
       <ReportCta go={go} M={M} />
     </View>
   );

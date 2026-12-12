@@ -129,8 +129,8 @@ export default function InsightsScreen({ go, params }) {
           ) : null}
         </View>
         {tab === 'overview' ? <Overview ins={insights} setTab={setTab} /> : null}
-        {tab === 'survey' ? <SurveyTab s={insights.survey} open={setSheet} /> : null}
-        {tab === 'accident' ? <AccidentTab a={insights.accident} open={setSheet} go={go} /> : null}
+        {tab === 'survey' ? <SurveyTab s={insights.survey} open={setSheet} filtered={nf > 0} /> : null}
+        {tab === 'accident' ? <AccidentTab a={insights.accident} open={setSheet} go={go} dated={!!filters.days} /> : null}
         {sync.message ? <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}</Text> : null}
       </ScrollView>
       <Sheet visible={!!sheet} onClose={() => setSheet(null)} title={sheet && sheet.title} subtitle={sheet && sheet.subtitle}>{sheet && sheet.body}</Sheet>
@@ -183,9 +183,9 @@ export function ScoreTile({ label, value, strong, suffix = '/100' }) {
 // ======================= SURVEY =======================
 const DEMO = { q2: 'Vehicle', q3: 'Age', q5: 'Experience', q4: 'Gender', command: 'Command', q1: 'Licence', rankGroup: 'Rank group' };
 
-function SurveyTab({ s, open }) {
+function SurveyTab({ s, open, filtered }) {
   const [demo, setDemo] = useState('q2');
-  if (!s || !s.n) return <Empty text="No survey responses match these filters." />;
+  if (!s || !s.n) return <Empty text={filtered ? 'No survey responses match these filters.' : 'No survey responses yet.'} />;
   const D = s.demographics[demo];
   const q6 = s.q6.order.map(i => s.q6.items[i]).sort((x, y) => y.t2b - x.t2b);
   const q17 = s.q17.order.map(i => s.q17.items[i]).sort((x, y) => y.t2b - x.t2b);
@@ -283,13 +283,13 @@ function SurveyTab({ s, open }) {
 // ======================= ACCIDENTS =======================
 const SPLITS = [['severity', 'Severity'], ['vehicleType', 'Vehicle type'], ['category', 'Category'], ['weather', 'Weather'], ['road', 'Road']];
 
-function AccidentTab({ a, open, go }) {
+function AccidentTab({ a, open, go, dated }) {
   const [split, setSplit] = useState('severity');
   const [expanded, setExpanded] = useState(null);
   const [allRecent, setAllRecent] = useState(false);
   if (!a || !a.n) return (
     <View style={{ gap: S.lg }}>
-      <Empty text="No accident reports in this period." />
+      <Empty text={dated ? 'No accident reports in this period.' : 'No accident reports yet.'} />
       <ReportCta go={go} />
     </View>
   );
