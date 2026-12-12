@@ -190,18 +190,14 @@ function validAccident(extra) {
   // ---------- admin-only routes ----------
   r = await req('GET', '/api/mentalSurveys', undefined, ADMIN ? { 'X-Admin-Token': 'nope' } : {}); ok(r.status === 403, 'raw mental records need admin', String(r.status));
   r = await req('GET', '/api/export/mentalSurveys.csv'); ok(r.status === 403, 'mental CSV export needs admin');
-  r = await req('POST', '/api/reset'); ok(r.status === 403, 'reset needs admin');
-  r = await req('DELETE', '/api/firingReports/' + fr1.id); ok(r.status === 403, 'delete needs admin');
+  // records are never deleted through the API, and the data can only be wiped by the developer command
+  r = await req('POST', '/api/reset', {}); ok(r.status === 404, 'reset route removed', String(r.status));
+  r = await req('DELETE', '/api/firingReports/' + fr1.id); ok(r.status === 404, 'delete route removed', String(r.status));
   if (ADMIN) {
     r = await req('GET', '/api/mentalSurveys', undefined, { 'X-Admin-Token': ADMIN }); ok(r.status === 200 && Array.isArray(r.json), 'admin can read mental records');
-    // deleting a report also deletes its photo
-    const delRec = validFiring({ photo: { uri: 'z', base64: JPEG, mime: 'image/jpeg' } });
-    await req('POST', '/api/firingReports', delRec);
-    r = await req('GET', '/api/firingReports'); const dr = (r.json || []).find(x => x.id === delRec.id);
-    r = await req('GET', dr.photo.serverPath); ok(r.status === 200, 'photo present before delete');
-    r = await req('DELETE', '/api/firingReports/' + delRec.id, undefined, { 'X-Admin-Token': ADMIN }); ok(r.status === 200 && r.json.ok === true, 'admin delete OK');
-    r = await req('GET', dr.photo.serverPath); ok(r.status === 404, 'deleted report photo removed from disk', String(r.status));
-    r = await req('GET', '/api/firingReports'); ok(!(r.json || []).some(x => x.id === delRec.id), 'deleted report gone');
+    r = await req('POST', '/api/reset', {}, { 'X-Admin-Token': ADMIN }); ok(r.status === 404, 'reset route removed even for admin', String(r.status));
+    r = await req('DELETE', '/api/firingReports/' + fr1.id, undefined, { 'X-Admin-Token': ADMIN }); ok(r.status === 404, 'delete route removed even for admin', String(r.status));
+    r = await req('GET', '/api/firingReports'); ok((r.json || []).some(x => x.id === fr1.id), 'report still stored after delete attempt');
   }
 
   // ---------- CSV formula injection ----------

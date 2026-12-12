@@ -2,18 +2,20 @@
   "name": "iaf-backend-node",
   "version": "1.0.0",
   "private": true,
-  "description": "Express API bridging the IAF React Native app and the Java analytics engine",
+  "description": "Express API bridging the IAF React Native app, MongoDB and the Java analytics engine",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "reset-data": "node src/server.js --reset-only",
-    "make-admin": "node src/makeAdmin.js"
+    "make-admin": "node src/makeAdmin.js",
+    "import-json": "node src/importJson.js"
   },
   "engines": {
-    "node": ">=18"
+    "node": ">=20.12"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "mongodb": "^6.22.0"
   }
 }

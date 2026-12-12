@@ -4,27 +4,22 @@
 //    algorithm are rejected, so a token cannot choose how it is verified.
 //  - each token carries the account's token version (tv); changing or resetting a password bumps it,
 //    which signs the account out everywhere.
-// Secret: JWT_SECRET env (at least 32 characters), otherwise a random one generated once and kept in data/.jwt-secret.
-const fs = require('fs');
-const path = require('path');
+// Secret: JWT_SECRET env (at least 32 characters), otherwise a random one generated once and kept in the database
+// (meta collection), so rebuilding the Docker container does not sign everybody out. Call init() before use.
 const crypto = require('crypto');
-const { DATA_DIR } = require('./store');
+const cfg = require('./config');
+const db = require('./db');
 
 const TOKEN_DAYS = 30;
-const SECRET_FILE = path.join(DATA_DIR, '.jwt-secret');
-
-function loadSecret() {
-  const env = process.env.JWT_SECRET || '';
-  if (env) {
-    if (env.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
-    return { secret: env, source: 'JWT_SECRET' };
+let SECRET = '', SECRET_SOURCE = '';
+async function init() {
+  if (cfg.JWT_SECRET) {
+    if (cfg.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
+    SECRET = cfg.JWT_SECRET; SECRET_SOURCE = 'JWT_SECRET'; return;
   }
-  try { const s = fs.readFileSync(SECRET_FILE, 'utf8').trim(); if (s.length >= 32) return { secret: s, source: 'data/.jwt-secret' }; } catch (e) { /* first start */ }
-  const s = crypto.randomBytes(48).toString('base64url');
-  fs.writeFileSync(SECRET_FILE, s, { mode: 0o600 });
-  return { secret: s, source: 'data/.jwt-secret (generated)' };
+  const d = await db.col('meta').findOneAndUpdate({ _id: 'jwtSecret' }, { $setOnInsert: { value: crypto.randomBytes(48).toString('base64url') } }, { upsert: true, returnDocument: 'after' });
+  SECRET = d.value; SECRET_SOURCE = 'database';
 }
-const { secret: SECRET, source: SECRET_SOURCE } = loadSecret();
 
 // ---------- passwords ----------
 const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -48,7 +43,7 @@ async function verifyPassword(pw, stored) {
 // ---------- JWT (HS256) ----------
 const b64 = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const HEADER = b64({ alg: 'HS256', typ: 'JWT' });
-const sign = data => crypto.createHmac('sha256', SECRET).update(data).digest('base64url');
+const sign = data => { if (!SECRET) throw new Error('auth.init() not called'); return crypto.createHmac('sha256', SECRET).update(data).digest('base64url'); };
 
 function issueToken(user) {
   const now = Math.floor(Date.now() / 1000);
@@ -117,4 +112,4 @@ function checkEmail(e) {
   return v.length <= 254 && EMAIL_RE.test(v) ? null : 'Enter a valid email address';
 }
 
-module.exports = { TOKEN_DAYS, SECRET_SOURCE, COMMANDS, hashPassword, verifyPassword, issueToken, verifyToken, bearer, tempPassword, cleanProfile, checkPassword, checkEmail };
+module.exports = { init, secretSource: () => SECRET_SOURCE, TOKEN_DAYS, COMMANDS, hashPassword, verifyPassword, issueToken, verifyToken, bearer, tempPassword, cleanProfile, checkPassword, checkEmail };

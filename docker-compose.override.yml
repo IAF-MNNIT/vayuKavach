@@ -1,0 +1,9 @@
+# Development only (not part of the IAF bundle): lets "docker compose up -d --build" build the api image
+# from this repository. Docker Compose reads this file automatically when it is present.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VAYU_VERSION: ${VAYU_VERSION:-1.0.0}
