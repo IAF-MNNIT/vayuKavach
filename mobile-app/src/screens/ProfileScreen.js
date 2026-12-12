@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { ScrollView, View, Text, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { View, Text, Alert } from 'react-native';
 import { useData } from '../store/DataContext';
 import { useAuth, authError, COMMAND_NAMES } from '../store/AuthContext';
 import { C, F, S, R } from '../theme';
 import { AppHeader, Card, Button, Icon, KV, tap } from '../components/ui';
 import { TextField, CommandPicker, passwordProblem, profileProblems } from '../components/Form';
+import { KeyboardScroll } from '../components/KeyboardScroll';
 
 // Current password + new password + confirm. Used in the profile and on the forced change after an admin reset.
 function PasswordForm({ temporary, onDone }) {
@@ -13,6 +14,7 @@ function PasswordForm({ temporary, onDone }) {
   const [errors, setErrors] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const newRef = useRef(null), confirmRef = useRef(null);
   const set = (k, v) => { setP(x => Object.assign({}, x, { [k]: v })); setErrors(e => Object.assign({}, e, { [k]: undefined })); setMsg(null); };
   const submit = async () => {
     const e = {};
@@ -27,9 +29,9 @@ function PasswordForm({ temporary, onDone }) {
   };
   return (
     <View style={{ gap: S.md }}>
-      <TextField label={temporary ? 'Temporary password (from your administrator)' : 'Current password'} secure value={p.current} onChange={v => set('current', v)} error={errors.current} autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="password" />
-      <TextField label="New password" secure value={p.next} onChange={v => set('next', v)} error={errors.next} hint="At least 8 characters, with a letter and a number" autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="new-password" />
-      <TextField label="Confirm new password" secure value={p.confirm} onChange={v => set('confirm', v)} error={errors.confirm} autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="new-password" />
+      <TextField label={temporary ? 'Temporary password (from your administrator)' : 'Current password'} secure value={p.current} onChange={v => set('current', v)} error={errors.current} autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="password" next={newRef} />
+      <TextField ref={newRef} label="New password" secure value={p.next} onChange={v => set('next', v)} error={errors.next} hint="At least 8 characters, with a letter and a number" autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="new-password" next={confirmRef} />
+      <TextField ref={confirmRef} label="Confirm new password" secure value={p.confirm} onChange={v => set('confirm', v)} error={errors.confirm} autoCapitalize="none" autoCorrect={false} maxLength={128} autoComplete="new-password" returnKeyType="go" onSubmitEditing={busy ? undefined : submit} />
       {msg ? <Text style={[F.body, { color: C.alert }]}>{msg}</Text> : null}
       <Button title={busy ? 'Saving…' : 'Change password'} icon="lock-reset" onPress={busy ? undefined : submit} disabled={busy} />
       {!temporary ? <Text style={F.labelSm}>Changing your password signs you out on every other device.</Text> : null}
@@ -43,16 +45,14 @@ export function ForcePasswordScreen() {
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker={user ? user.email : 'Account'} title="Set a new password" />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg }} keyboardShouldPersistTaps="handled">
-          <Card style={{ backgroundColor: C.warningContainer, borderColor: '#FCD34D', flexDirection: 'row', gap: S.md }}>
-            <Icon name="lock-reset" color={C.warning} />
-            <Text style={[F.body, { flex: 1, color: C.text }]}>Your password was reset by an administrator. Choose your own password to continue.</Text>
-          </Card>
-          <PasswordForm temporary />
-          <Button title="Sign out" icon="logout" variant="ghost" onPress={logout} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      <KeyboardScroll contentContainerStyle={{ padding: S.lg, gap: S.lg }}>
+        <Card style={{ backgroundColor: C.warningContainer, borderColor: '#FCD34D', flexDirection: 'row', gap: S.md }}>
+          <Icon name="lock-reset" color={C.warning} />
+          <Text style={[F.body, { flex: 1, color: C.text }]}>Your password was reset by an administrator. Choose your own password to continue.</Text>
+        </Card>
+        <PasswordForm temporary />
+        <Button title="Sign out" icon="logout" variant="ghost" onPress={logout} />
+      </KeyboardScroll>
     </View>
   );
 }
@@ -66,6 +66,7 @@ export default function ProfileScreen({ back, go }) {
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
+  const rankRef = useRef(null), serviceRef = useRef(null), unitRef = useRef(null);
   const set = (k, v) => { setP(x => Object.assign({}, x, { [k]: v })); setErrors(e => Object.assign({}, e, { [k]: undefined })); setMsg(null); };
 
   const save = async () => {
@@ -85,8 +86,7 @@ export default function ProfileScreen({ back, go }) {
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker="Account" title="My profile" onBack={back} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }}>
           <Card style={{ gap: S.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}>
               <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: C.primaryContainer, alignItems: 'center', justifyContent: 'center' }}>
@@ -109,12 +109,12 @@ export default function ProfileScreen({ back, go }) {
               </>
             ) : (
               <View style={{ gap: S.md }}>
-                <TextField label="Full name" value={p.name} onChange={v => set('name', v)} error={errors.name} autoCapitalize="words" maxLength={80} />
+                <TextField label="Full name" value={p.name} onChange={v => set('name', v)} error={errors.name} autoCapitalize="words" maxLength={80} next={rankRef} />
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
-                  <TextField style={{ flex: 1 }} label="Rank" value={p.rank} onChange={v => set('rank', v)} error={errors.rank} autoCapitalize="words" maxLength={40} />
-                  <TextField style={{ flex: 1 }} label="Service no." value={p.serviceNo} onChange={v => set('serviceNo', v)} error={errors.serviceNo} autoCapitalize="characters" autoCorrect={false} maxLength={20} />
+                  <TextField ref={rankRef} style={{ flex: 1 }} label="Rank" value={p.rank} onChange={v => set('rank', v)} error={errors.rank} autoCapitalize="words" maxLength={40} next={serviceRef} />
+                  <TextField ref={serviceRef} style={{ flex: 1 }} label="Service no." value={p.serviceNo} onChange={v => set('serviceNo', v)} error={errors.serviceNo} autoCapitalize="characters" autoCorrect={false} maxLength={20} next={unitRef} />
                 </View>
-                <TextField label="Unit" value={p.unit} onChange={v => set('unit', v)} error={errors.unit} maxLength={80} />
+                <TextField ref={unitRef} label="Unit" value={p.unit} onChange={v => set('unit', v)} error={errors.unit} maxLength={80} />
                 <CommandPicker value={p.command} onChange={v => set('command', v)} error={errors.command} />
                 {msg ? <Text style={[F.body, { color: C.alert }]}>{msg}</Text> : null}
                 <View style={{ flexDirection: 'row', gap: S.sm }}>
@@ -140,8 +140,7 @@ export default function ProfileScreen({ back, go }) {
             <Text style={[F.body, { flex: 1, color: C.text }]}>Your account is used only to sign in. Surveys and reports you submit are not linked to it, and mental-health responses stay anonymous.</Text>
           </Card>
           <Button title="Sign out" icon="logout" variant="danger" onPress={confirmLogout} />
-        </ScrollView>
-      </KeyboardAvoidingView>
+      </KeyboardScroll>
     </View>
   );
 }

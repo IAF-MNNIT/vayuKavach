@@ -69,7 +69,7 @@ function parentOf(route, from) {
 }
 
 function Shell() {
-  const { ready: dataReady, toast, pending } = useData();
+  const { ready: dataReady, toast, data } = useData();
   const auth = useAuth();
   const ready = dataReady && auth.ready;
   const [route, setRoute] = useState({ name: 'home', params: {} });
@@ -121,6 +121,9 @@ function Shell() {
   const Screen = SCREENS[route.name];
   const mod = moduleOf(route.name);
   const tabs = mod ? TABS[mod] : null;
+  // this module's records still waiting to upload (not yet in the server's figures); rejected ones are listed in Settings
+  const waiting = mod ? [MODULES[mod].surveys, MODULES[mod].reports].filter(Boolean)
+    .reduce((n, k) => n + (data[k] || []).filter(r => !r._synced && !r._rejected).length, 0) : 0;
   return (
     <View style={{ flex: 1, backgroundColor: C.white }}>
       <StatusBar style="light" />
@@ -133,10 +136,10 @@ function Shell() {
           {tabs.map(t => {
             const on = route.name === t.key; const col = t.alert ? C.alert : C.primary;
             return (
-              <PressableScale key={t.key} onPress={() => go(t.key)} haptic="select" scaleTo={0.9} style={[styles.navItem, on && { backgroundColor: t.alert ? C.alertContainer : 'rgba(220,225,255,0.6)' }]} accessibilityLabel={t.label}>
+              <PressableScale key={t.key} onPress={() => go(t.key)} haptic="select" scaleTo={0.9} style={[styles.navItem, on && { backgroundColor: t.alert ? C.alertContainer : 'rgba(220,225,255,0.6)' }]} accessibilityLabel={t.key.endsWith('insights') && waiting > 0 ? `${t.label}, ${waiting} waiting to upload` : t.label}>
                 <TabIcon on={on}>
                   <Icon name={t.icon} size={24} color={on ? col : (t.alert ? C.alert : C.textMuted)} />
-                  {t.key.endsWith('insights') && pending > 0 ? <View style={styles.dotBadge}><Text style={{ color: C.white, fontSize: 9, fontWeight: '700' }}>{pending}</Text></View> : null}
+                  {t.key.endsWith('insights') && waiting > 0 ? <View style={styles.dotBadge}><Text style={{ color: C.white, fontSize: 9, fontWeight: '700' }}>{waiting}</Text></View> : null}
                 </TabIcon>
                 <Text style={[F.labelSm, { color: on ? col : (t.alert ? C.alert : C.textMuted) }]}>{t.label}</Text>
               </PressableScale>

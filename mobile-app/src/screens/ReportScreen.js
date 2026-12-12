@@ -1,5 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, View, Text, TextInput, Switch, Image, KeyboardAvoidingView, Alert } from 'react-native';
+import React, { forwardRef, useMemo, useRef, useState } from 'react';
+import { Animated, ScrollView, View, Text, TextInput, Switch, Image, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useData, newId } from '../store/DataContext';
 import { normLoc, VEHICLE, SEVERITY, WEATHER, ROAD, CATEGORY } from '../engine/accident';
@@ -7,6 +7,8 @@ import { C, F, S, R, SEVERITY_COLOR } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
 import { SuccessCheck, useBackGuard } from '../components/motion';
 import { DateTimeField } from '../components/Calendar';
+import { keyProps } from '../components/Form';
+import { KeyboardScroll } from '../components/KeyboardScroll';
 
 const SEV_META = {
   'Minor': { icon: 'healing', desc: 'Property damage or scratches, no hospital visit' },
@@ -39,6 +41,7 @@ export default function ReportScreen({ go }) {
   const [done, setDone] = useState(null);
   const shake = useRef(new Animated.Value(0)).current;
   const scroller = useRef(null);
+  const serviceRef = useRef(null), locationRef = useRef(null), landmarkRef = useRef(null);
   const ys = useRef({}); // section positions, for scrolling to the first error
   const at = k => ev => { ys.current[k] = ev.nativeEvent.layout.y; };
   // leaving a half-filled report asks first (Android back and the header arrow)
@@ -115,8 +118,14 @@ export default function ReportScreen({ go }) {
     <View style={{ flex: 1 }}>
       <AppHeader kicker="3rd-party witness report" title="Report a Road Accident" onBack={leave}
         right={<View style={{ backgroundColor: C.alert, borderRadius: R.full, paddingHorizontal: S.sm, paddingVertical: 3 }}><Text style={[F.labelSm, { color: C.white }]}>WITNESS</Text></View>} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }}
+        footer={
+          <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
+            <Animated.View style={{ transform: [{ translateX: shake }] }}>
+              <Button title={Object.keys(errors).length ? `Fix ${Object.keys(errors).length} field(s) to submit` : 'Submit Accident Report'} icon="send" variant="alert" onPress={submit} />
+            </Animated.View>
+          </View>
+        }>
           <Card accent={C.alert} style={{ backgroundColor: C.alertContainer, borderColor: '#FCA5A5' }}>
             <Text style={[F.body, { color: C.onAlertContainer }]}><Text style={{ fontWeight: '700' }}>In an emergency, call 112 first.</Text> Use this form to log an accident you witnessed involving IAF personnel, IAF vehicles or base roads.</Text>
           </Card>
@@ -128,8 +137,8 @@ export default function ReportScreen({ go }) {
             </View>
             {!f.anonymous ? (
               <View style={{ gap: S.sm }}>
-                <Field label="Witness name *" value={f.witnessName} onChange={v => set('witnessName', v)} placeholder="e.g. Cpl R. Sharma" error={errors.witnessName} maxLength={80} />
-                <Field label="Service ID" value={f.serviceId} onChange={v => set('serviceId', v)} placeholder="e.g. 912345-K" autoCapitalize="characters" maxLength={40} />
+                <Field label="Witness name *" value={f.witnessName} onChange={v => set('witnessName', v)} placeholder="e.g. Cpl R. Sharma" error={errors.witnessName} maxLength={80} autoCapitalize="words" next={serviceRef} />
+                <Field ref={serviceRef} label="Service ID" value={f.serviceId} onChange={v => set('serviceId', v)} placeholder="e.g. 912345-K" autoCapitalize="characters" maxLength={40} next={locationRef} />
               </View>
             ) : <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><Icon name="visibility-off" size={16} color={C.success} /><Text style={[F.label, { color: C.success }]}>Identity hidden</Text></View>}
           </Section>
@@ -143,7 +152,7 @@ export default function ReportScreen({ go }) {
           </Section>
 
           <Section title="Location / Landmark *" icon="place" onLayout={at('location')}>
-            <Field value={f.location} onChange={v => set('location', v)} placeholder="Road, junction or area" error={errors.location} />
+            <Field ref={locationRef} value={f.location} onChange={v => set('location', v)} placeholder="Road, junction or area" error={errors.location} next={landmarkRef} />
             {(matches.length ? matches : (f.location ? [] : knownLocs)).length ? (
               <View style={{ gap: 6 }}>
                 <Text style={F.labelSm}>{matches.length ? 'Matching reported locations' : 'Previously reported locations: tap to reuse (keeps hotspot data clean)'}</Text>
@@ -152,7 +161,7 @@ export default function ReportScreen({ go }) {
                 </View>
               </View>
             ) : null}
-            <Field value={f.landmark} onChange={v => set('landmark', v)} placeholder="Nearest landmark (optional)" />
+            <Field ref={landmarkRef} value={f.landmark} onChange={v => set('landmark', v)} placeholder="Nearest landmark (optional)" />
           </Section>
 
           <Section title="Vehicle type involved *" icon="directions-car" error={errors.vehicleType} onLayout={at('vehicle')}>
@@ -197,7 +206,7 @@ export default function ReportScreen({ go }) {
           </Section>
 
           <Section title="Incident description *" icon="description" onLayout={at('description')}>
-            <TextInput style={[inp, { minHeight: 110, textAlignVertical: 'top', paddingTop: S.md, borderColor: errors.description ? C.alert : C.outlineVariant }]} multiline maxLength={1500}
+            <TextInput style={[inp, { minHeight: 110, textAlignVertical: 'top', paddingTop: S.md, borderColor: errors.description ? C.alert : C.outlineVariant }]} multiline maxLength={1500} accessibilityLabel="Incident description"
               placeholder="What happened? Vehicles, direction of travel, helmet/seat-belt use, visible causes…" placeholderTextColor={C.outline} value={f.description} onChangeText={v => set('description', v)} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><E k="description" /><Text style={[F.labelSm, { marginLeft: 'auto' }]}>{f.description.length}/1500</Text></View>
           </Section>
@@ -216,13 +225,7 @@ export default function ReportScreen({ go }) {
               </View>
             )}
           </Section>
-        </ScrollView>
-      </KeyboardAvoidingView>
-      <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
-        <Animated.View style={{ transform: [{ translateX: shake }] }}>
-          <Button title={Object.keys(errors).length ? `Fix ${Object.keys(errors).length} field(s) to submit` : 'Submit Accident Report'} icon="send" variant="alert" onPress={submit} />
-        </Animated.View>
-      </View>
+      </KeyboardScroll>
     </View>
   );
 }
@@ -236,15 +239,17 @@ export function Section({ title, icon, children, error, onLayout }) {
     </View>
   );
 }
-export function Field({ label, value, onChange, placeholder, error, autoCapitalize, maxLength = 120 }) {
+// `next` is the ref of the field that the keyboard's "next" key moves to; without it the key says "done"
+export const Field = forwardRef(function Field({ label, value, onChange, placeholder, error, autoCapitalize, maxLength = 120, next, returnKeyType, onSubmitEditing }, ref) {
   return (
     <View style={{ gap: 4 }}>
       {label ? <Text style={F.label}>{label}</Text> : null}
-      <TextInput style={[inp, error && { borderColor: C.alert }]} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.outline} autoCapitalize={autoCapitalize} maxLength={maxLength} />
+      <TextInput ref={ref} style={[inp, error && { borderColor: C.alert }]} value={value} onChangeText={onChange} placeholder={placeholder} placeholderTextColor={C.outline} autoCapitalize={autoCapitalize} maxLength={maxLength}
+        accessibilityLabel={(label || placeholder || '').replace(/ \*$/, '')} {...keyProps(next, { returnKeyType, onSubmitEditing })} />
       {error ? <Text style={[F.labelSm, { color: C.alert }]}>{error}</Text> : null}
     </View>
   );
-}
+});
 function BigOption({ label, icon, on, onPress }) {
   return (
     <PressableScale onPress={onPress} haptic="select" style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: S.md, borderRadius: R.lg, borderWidth: on ? 2 : 1, borderColor: on ? C.primary : C.outlineVariant, backgroundColor: on ? C.primaryContainer : C.card }}>

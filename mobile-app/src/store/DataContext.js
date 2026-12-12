@@ -23,6 +23,8 @@ const K_SYNC = 'iaf.sync.v2'; // { server, cursor, epoch }: how far this phone h
 const PHOTO_PREFIX = 'iaf.photo.';
 const photoKey = (kind, id) => PHOTO_PREFIX + kind + '.' + id;
 const K_SETTINGS = 'iaf.settings.v1';
+// the last mental-health statistics the server published (group results only, never responses): shown offline
+const K_MENTAL_PUBLISHED = 'iaf.mental.published.v1';
 export const DEFAULT_SERVER = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const Ctx = createContext(null);
 
@@ -39,6 +41,8 @@ export function DataProvider({ children }) {
   const [modFilters, setModFilters] = useState({ mental: { group: 'all', days: 0 }, firing: { group: 'all', days: 0 } });
   const [sync, setSync] = useState({ status: 'idle', message: 'Not synced yet', lastSync: null, java: null, serverRev: null });
   const [remote, setRemote] = useState({ road: null, mental: null, firing: null });
+  // mental health: { data, at } = the server's published statistics and when they were received
+  const [mentalPublished, setMentalPublished] = useState(null);
   const [toast, setToast] = useState(null);
   const [tick, setTick] = useState(Date.now());
   const busy = useRef(false);
@@ -96,6 +100,8 @@ export function DataProvider({ children }) {
       } catch (e) { blocked.current.settings = true; }
       try { const raw = await AsyncStorage.getItem(K_SYNC); if (raw) { let p = null; try { p = JSON.parse(raw); } catch (e) { /* corrupt: start from 0 */ } pos.current = cleanPos(p); savedPos.current = raw; } }
       catch (e) { /* unreadable: start from 0, the first sync downloads everything again */ }
+      try { const raw = await AsyncStorage.getItem(K_MENTAL_PUBLISHED); const p = raw ? JSON.parse(raw) : null; if (p && p.data && p.data.survey) setMentalPublished(p); }
+      catch (e) { /* missing or corrupt: fetched again at the next sync */ }
       latest.current.data = d;
       setData(d);
       setReady(true);
@@ -141,28 +147,31 @@ export function DataProvider({ children }) {
   };
 
   // ---------- on-device engines (always available, recompute instantly) ----------
+  // records the server rejected stay on the phone for the user to fix, but they are not part of the statistics
+  const valid = list => list.some(r => r._rejected) ? list.filter(r => !r._rejected) : list;
   const local = useMemo(() => {
     if (!ready) return null;
-    const t0 = Date.now();
-    const r = analyze(data.surveys, data.accidents, Object.assign({}, filters, { now: tick }));
-    r.computeMs = Date.now() - t0;
-    return r;
+    return analyze(valid(data.surveys), valid(data.accidents), Object.assign({}, filters, { now: tick }));
   }, [data.surveys, data.accidents, filters, ready, tick]);
-  const localMental = useMemo(() => ready ? analyzeModule(MODULES.mental.schema, data.mentalSurveys, [], Object.assign({}, modFilters.mental, { now: tick }), ENGINE_VERSION) : null,
-    [data.mentalSurveys, modFilters.mental, ready, tick]);
-  const localFiring = useMemo(() => ready ? analyzeModule(MODULES.firing.schema, data.firingSurveys, data.firingReports, Object.assign({}, modFilters.firing, { now: tick }), ENGINE_VERSION) : null,
+  const localFiring = useMemo(() => ready ? analyzeModule(MODULES.firing.schema, valid(data.firingSurveys), valid(data.firingReports), Object.assign({}, modFilters.firing, { now: tick }), ENGINE_VERSION) : null,
     [data.firingSurveys, data.firingReports, modFilters.firing, ready, tick]);
+  // Mental health is never analysed on the phone: the only statistics shown are the ones the server publishes
+  // (complete batches of 5 responses). Responses waiting here to upload would otherwise show up in the charts,
+  // and on a shared phone that would reveal what someone just answered. Until the first download: no results.
+  const noMental = useMemo(() => analyzeModule(MODULES.mental.schema, [], [], { group: 'all', days: 0, now: 0 }, ENGINE_VERSION), []);
 
   // a remote (Java) result is used only while it matches the current filters and the current local data
   const sigOf = useCallback((m, d) => {
     const M = MODULES[m]; const dd = d || latest.current.data;
-    return [dd[M.surveys].length, M.reports ? dd[M.reports].length : 0].join(':');
+    const n = k => dd[k].filter(r => !r._rejected).length;
+    return [n(M.surveys), M.reports ? n(M.reports) : 0].join(':');
   }, []);
   const filterKeyOf = (m, f) => m === 'road' ? `${f.rankGroup}|${f.command}|${f.days}` : `${f.group}|${f.days}`;
   const pick = (m, localRes, f) => { const r = remote[m]; return r && r.key === filterKeyOf(m, f) && r.sig === sigOf(m, data) ? r.data : localRes; };
   // present() hides the metrics the screens no longer show (see src/display.js)
   const insights = present(pick('road', local, filters), 'road');
-  const moduleInsights = m => m === 'mental' ? present(pick('mental', localMental, modFilters.mental), 'mental') : m === 'firing' ? present(pick('firing', localFiring, modFilters.firing), 'firing') : insights;
+  const mentalInsights = present(mentalPublished ? mentalPublished.data : noMental, 'mental');
+  const moduleInsights = m => m === 'mental' ? mentalInsights : m === 'firing' ? present(pick('firing', localFiring, modFilters.firing), 'firing') : insights;
 
   // ---------- server sync ----------
   const fetchRemote = useCallback(async (base, m) => {
@@ -171,9 +180,19 @@ export function DataProvider({ children }) {
     const sig = sigOf(m); // the data the request describes: a record added meanwhile makes this result stale
     try {
       const res = m === 'road' ? await api.insights(base, flt) : await api.moduleInsights(base, m, flt);
+      if (m === 'mental') {
+        if (!res || !res.survey) return;
+        // keep group results only (older servers also sent each respondent's index score)
+        const data = Object.assign({}, res, { survey: Object.assign({}, res.survey, { indices: (res.survey.indices || []).map(ix => { const o = Object.assign({}, ix); delete o.values; return o; }) }) });
+        const p = { data, at: Date.now() };
+        setMentalPublished(p);
+        AsyncStorage.setItem(K_MENTAL_PUBLISHED, JSON.stringify(p)).catch(() => {});
+        return;
+      }
       setRemote(r => Object.assign({}, r, { [m]: { key: filterKeyOf(m, flt), sig, data: res } }));
       if (m === 'road') setSync(s => Object.assign({}, s, { java: true }));
     } catch (e) {
+      if (m === 'mental') return; // keep the last published statistics
       setRemote(r => Object.assign({}, r, { [m]: null }));
       if (m === 'road') setSync(s => Object.assign({}, s, { java: false, message: 'Server reachable, Java engine unavailable: using on-device engine' }));
     }
@@ -274,8 +293,9 @@ export function DataProvider({ children }) {
     }
     // commit updates the snapshot the sync reads right away, so the immediate sync below includes this record
     commit(cur => Object.assign({}, cur, { [kind]: cur[kind].concat([r2]) }));
+    // the server's result no longer covers this module's data (mental health: the published batches still stand)
     const m = Object.keys(MODULES).find(k => MODULES[k].surveys === kind || MODULES[k].reports === kind);
-    if (m) setRemote(r => Object.assign({}, r, { [m]: null }));
+    if (m && m !== 'mental') setRemote(r => Object.assign({}, r, { [m]: null }));
     setTick(Date.now());
     setTimeout(() => doSync({ announce: true }), 50);
   }, [doSync, commit]);
@@ -285,6 +305,7 @@ export function DataProvider({ children }) {
   // clears this device only: server data is managed by the administrator (npm run reset-data)
   const clearDevice = useCallback(async () => {
     commit(() => emptyData()); setRemote({ road: null, mental: null, firing: null });
+    setMentalPublished(null); AsyncStorage.removeItem(K_MENTAL_PUBLISHED).catch(() => {});
     // forget the sync position so the shared data downloads again from the start
     pos.current = Object.assign({}, START); setPosTick(t => t + 1);
     setSync(s => Object.assign({}, s, { serverRev: null }));
@@ -325,9 +346,18 @@ export function DataProvider({ children }) {
 
   let pending = 0, rejected = 0;
   KINDS.forEach(k => data[k].forEach(r => { if (r._rejected) rejected++; else if (!r._synced) pending++; }));
+  // mental health at a glance: responses waiting on this phone, and what the server has received and published
+  const pub = mentalPublished ? mentalPublished.data : null;
+  const mental = {
+    pending: data.mentalSurveys.filter(r => !r._rejected).length,
+    published: pub && pub.survey ? pub.survey.n || 0 : null, // null: not downloaded yet
+    received: pub && typeof pub.received === 'number' ? pub.received : null, // older servers do not say
+    batch: pub && pub.publishBatch ? pub.publishBatch : 5,
+    at: mentalPublished ? mentalPublished.at : null,
+  };
   const value = {
     ready, data, surveys: data.surveys, accidents: data.accidents, insights, local, filters, setFilters,
-    modFilters, setModFilter, moduleInsights, settings, updateSettings, sync, doSync, pending, rejected, rejectedList, retryRejected, discardRejected,
+    modFilters, setModFilter, moduleInsights, mental, settings, updateSettings, sync, doSync, pending, rejected, rejectedList, retryRejected, discardRejected,
     addRecord, addSurvey, addAccident, clearDevice, testServer, toast, notify,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

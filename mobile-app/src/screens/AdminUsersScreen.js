@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollView, View, Text, Alert, RefreshControl, ActivityIndicator } from 'react-native';
+import { View, Text, Alert, RefreshControl, ActivityIndicator } from 'react-native';
 import { useData } from '../store/DataContext';
 import { useAuth, authError } from '../store/AuthContext';
 import { api } from '../store/api';
 import { C, F, S, R } from '../theme';
 import { AppHeader, Card, Button, Icon, tap } from '../components/ui';
 import { TextField } from '../components/Form';
+import { KeyboardScroll } from '../components/KeyboardScroll';
 
 // Admin only: list accounts and reset a forgotten password. The temporary password is shown once;
 // the user must replace it at their next sign-in (the server blocks everything else until they do).
@@ -40,7 +41,7 @@ export default function AdminUsersScreen({ back }) {
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker="Administration" title="Manage users" onBack={back} />
-      <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.md, paddingBottom: 40 }} keyboardShouldPersistTaps="handled"
+      <KeyboardScroll contentContainerStyle={{ padding: S.lg, gap: S.md, paddingBottom: 40 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
         {issued ? (
           <Card style={{ gap: S.sm, backgroundColor: C.successContainer, borderColor: '#86EFAC' }}>
@@ -50,7 +51,7 @@ export default function AdminUsersScreen({ back }) {
             <Button small title="Done" variant="secondary" onPress={() => setIssued(null)} />
           </Card>
         ) : null}
-        <TextField icon="search" value={q} onChange={setQ} placeholder="Search name, email, service no., unit" autoCapitalize="none" autoCorrect={false} />
+        <TextField icon="search" value={q} onChange={setQ} placeholder="Search name, email, service no., unit" autoCapitalize="none" autoCorrect={false} returnKeyType="search" />
         {err ? <Card style={{ backgroundColor: C.alertContainer, borderColor: '#FCA5A5' }}><Text style={[F.body, { color: C.onAlertContainer }]}>{err}</Text></Card> : null}
         {!list && !err ? <ActivityIndicator color={C.primary} /> : null}
         {list ? <Text style={F.labelSm}>{shown.length} of {list.length} accounts</Text> : null}
@@ -66,7 +67,7 @@ export default function AdminUsersScreen({ back }) {
           </View>
         ))}
         <Text style={F.labelSm}>To make someone an administrator, run on the server: npm run make-admin -- their@email</Text>
-      </ScrollView>
+      </KeyboardScroll>
     </View>
   );
 }
