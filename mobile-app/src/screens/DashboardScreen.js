@@ -2,6 +2,7 @@ import React from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, SEVERITY_COLOR } from '../theme';
+import { plural } from '../display';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, Badge, SectionTitle } from '../components/ui';
 import { Sparkline } from '../charts';
 import { GradientFill, Glow, Stagger, Glide } from '../components/motion';
@@ -83,7 +84,7 @@ export default function DashboardScreen({ go }) {
               <View style={{ flex: 1 }}>
                 <Text style={F.label}>TOP HOTSPOT</Text>
                 <Text style={F.title}>{topHot.location}</Text>
-                <Text style={F.body}>{topHot.count} reports · {topHot.critical} critical</Text>
+                <Text style={F.body}>{plural(topHot.count, 'report')} · {topHot.critical} critical</Text>
               </View>
               <Badge text={topHot.tag} tone={topHot.tag === 'HIGH RISK' ? 'critical' : 'warning'} />
             </View>

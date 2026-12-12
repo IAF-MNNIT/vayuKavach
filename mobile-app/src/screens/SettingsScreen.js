@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { View, Text, Switch, Share, Alert } from 'react-native';
 import { useData, DEFAULT_SERVER } from '../store/DataContext';
 import { C, F, S, R } from '../theme';
+import { plural } from '../display';
 import { AppHeader, Card, Button, Icon, KV, tap, Chip, PressableScale } from '../components/ui';
 import { TextField } from '../components/Form';
 import { KeyboardScroll } from '../components/KeyboardScroll';
@@ -90,8 +91,8 @@ export default function SettingsScreen({ back, go }) {
             test.ok ? (
               <View style={{ backgroundColor: test.keyOk ? C.successContainer : C.warningContainer, borderRadius: R.md, padding: S.md, gap: 2 }}>
                 <Text style={[F.labelLg, { color: test.keyOk ? C.success : C.warning }]}>{test.keyOk ? 'Connected' : 'Connected, but the access key was rejected'}</Text>
-                {h.counts ? <Text style={F.label}>Road {h.counts.surveys} surveys · {h.counts.accidents} accidents</Text> : null}
-                {h.counts ? <Text style={F.label}>Mental health {h.counts.mentalSurveys} responses · Firing {h.counts.firingSurveys} surveys · {h.counts.firingReports} incidents</Text> : null}
+                {h.counts ? <Text style={F.label}>Road {plural(h.counts.surveys, 'survey')} · {plural(h.counts.accidents, 'accident')}</Text> : null}
+                {h.counts ? <Text style={F.label}>Mental health {plural(h.counts.mentalSurveys, 'response')} · Firing {plural(h.counts.firingSurveys, 'survey')} · {plural(h.counts.firingReports, 'incident')}</Text> : null}
                 {h.java ? <Text style={F.label}>Java engine: {h.java.available ? (h.java.jar ? 'ready ✓' : 'installed, but JAR not built') : 'not found'}</Text> : null}
                 {h.java && h.java.version ? <Text style={F.labelSm}>{h.java.version}</Text> : null}
                 <Text style={F.labelSm}>Access key {h.auth && h.auth.apiKey ? 'required by this server' : 'not required'}</Text>

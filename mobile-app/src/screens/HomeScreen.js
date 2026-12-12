@@ -5,6 +5,7 @@ import { C, F, S, R } from '../theme';
 import { AppHeader, Icon, PressableScale, PulseDot, Emblem } from '../components/ui';
 import { SkyBackdrop, GradientFill, FadeIn, Float, Breathe, Spin, Glide } from '../components/motion';
 import { MODULES } from '../modules';
+import { plural } from '../display';
 import { APP_NAME, APP_NAME_HI, TAGLINE } from '../brand';
 import { HelplineCard } from '../components/Helpline';
 
@@ -47,10 +48,10 @@ export default function HomeScreen({ go }) {
   const [refreshing, setRefreshing] = React.useState(false);
   const online = sync.status === 'online';
   const stats = {
-    road: `${data.surveys.length} surveys · ${data.accidents.length} accident reports`,
+    road: `${plural(data.surveys.length, 'survey')} · ${plural(data.accidents.length, 'accident report')}`,
     // published statistics only (complete groups of 5); responses on this phone are counted separately below
     mental: mental.published === null ? 'Anonymous survey' : `${mental.published} anonymous responses`,
-    firing: `${data.firingSurveys.length} surveys · ${data.firingReports.length} incident reports`,
+    firing: `${plural(data.firingSurveys.length, 'survey')} · ${plural(data.firingReports.length, 'incident report')}`,
   };
   const notes = {
     mental: `${mental.pending ? `${mental.pending} waiting to upload from this phone · ` : ''}figures update every ${mental.batch} responses (privacy)`,

@@ -3,6 +3,7 @@ import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { COMMANDS } from '../store/AuthContext';
 import { C, F, S, R, SEVERITY_COLOR, DIV } from '../theme';
+import { plural } from '../display';
 import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, Badge, PressableScale, AnimatedNumber, PulseDot, SectionTitle } from '../components/ui';
 import { RankedBars, BandBar, Dumbbell, Columns, DataTable } from '../charts';
 import InsightCard from '../components/InsightCard';
@@ -230,7 +231,7 @@ function SurveyTab({ s, open, filtered }) {
           const safeLow = !!(PAIRS.find(p => p.key === g.key) || {}).safeLow;
           const tone = (v, i) => (safeLow ? DIV[4 - i] : DIV[i]);
           open({
-            title: g.label, subtitle: `${g.n} people answered both`,
+            title: g.label, subtitle: `${plural(g.n, 'person', 'people')} answered both`,
             body: (
               <View style={{ gap: S.md }}>
                 <Text style={F.labelLg}>Inside campus</Text>
@@ -240,8 +241,8 @@ function SurveyTab({ s, open, filtered }) {
                 <View>
                   <KV k="Safe inside campus" v={pc(g.complianceIn)} mono />
                   <KV k="Safe outside campus" v={pc(g.complianceOut)} mono />
-                  <KV k="Safe inside but not outside" v={`${g.mcnemar.lostOutside} people`} mono />
-                  <KV k="Safe outside but not inside" v={`${g.mcnemar.gainedOutside} people`} mono />
+                  <KV k="Safe inside but not outside" v={plural(g.mcnemar.lostOutside, 'person', 'people')} mono />
+                  <KV k="Safe outside but not inside" v={plural(g.mcnemar.gainedOutside, 'person', 'people')} mono />
                 </View>
               </View>),
           });
@@ -319,7 +320,7 @@ function AccidentTab({ a, open, go, dated }) {
         note="HIGH RISK: 3 or more reports, 2 or more with a critical one, or far more reports than other places. ELEVATED: 2 reports, or 1 critical report.">
         {a.distinctLocations >= 3 ? <Text style={[F.body, { color: C.text }]}>The top {a.concentration.topLocations} location{a.concentration.topLocations === 1 ? '' : 's'} account{a.concentration.topLocations === 1 ? 's' : ''} for <Text style={{ fontWeight: '700' }}>{pc(a.concentration.shareOfIncidents)}</Text> of reports.</Text> : null}
         {a.hotspots.map((h, i) => (
-          <PressableScale key={h.key} scaleTo={0.98} accessibilityLabel={`${h.location}, ${h.count} reports, ${h.tag}`} onPress={() => open({
+          <PressableScale key={h.key} scaleTo={0.98} accessibilityLabel={`${h.location}, ${plural(h.count, 'report')}, ${h.tag}`} onPress={() => open({
             title: h.location, subtitle: `${h.count} report${h.count === 1 ? '' : 's'} · ${h.tag}`,
             body: (
               <View style={{ gap: S.md }}>
