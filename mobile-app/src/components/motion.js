@@ -57,11 +57,14 @@ export function Glow({ color = C.sky, opacity = 0.35, cx = '20%', cy = '0%', r =
 export function FadeIn({ delay = 0, from = 14, duration = 380, style, children }) {
   const reduce = useReduceMotion();
   const a = useRef(new Animated.Value(0)).current;
+  // The same animated view stays mounted either way. Swapping it for a plain View while animations are off,
+  // then back, showed it again at opacity 0 with nothing left to fade it in: the content stayed invisible
+  // after the phone's animations (or battery saver) were switched back on.
   useEffect(() => {
+    if (reduce) { a.stopAnimation(); a.setValue(1); return undefined; }
     const t = Animated.timing(a, { toValue: 1, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     t.start(); return () => t.stop();
-  }, []);
-  if (reduce) return <View style={style}>{children}</View>;
+  }, [reduce]);
   return <Animated.View style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
 }
 // wraps each child in FadeIn with an increasing delay (first ~8 children only)
@@ -165,7 +168,8 @@ export function SuccessCheck({ size = 96, color = C.success, bg = '#DCFCE7' }) {
   const reduce = useReduceMotion();
   const a = useRef(new Animated.Value(reduce ? 1 : 0)).current, ring = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduce) return undefined;
+    // animations off (possibly switched off mid-spring): show the finished badge, never a frozen half-size one
+    if (reduce) { a.stopAnimation(); ring.stopAnimation(); a.setValue(1); ring.setValue(1); return undefined; }
     const s = Animated.parallel([
       Animated.spring(a, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 12 }),
       Animated.timing(ring, { toValue: 1, duration: 900, delay: 120, easing: Easing.out(Easing.quad), useNativeDriver: true }),
