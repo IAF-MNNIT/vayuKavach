@@ -144,7 +144,7 @@ export default function SurveyScreen({ go, module = 'road' }) {
             <PressableScale key={s.id} onPress={() => { if (i < step) move(i - step); }} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? C.sky : 'rgba(255,255,255,0.15)' }}><View /></PressableScale>
           ))}
         </View>
-        <Text style={[F.labelSm, { color: '#BAC7E1', marginTop: 6 }]}>{answeredReq}/{totalReq} mandatory answers · {sec.subtitle} · draft auto-saved</Text>
+        <Text style={[F.labelSm, { color: '#BAC7E1', marginTop: 6 }]}>{answeredReq}/{totalReq} mandatory answers · {sec.subtitle} · {persist ? 'draft auto-saved' : 'not saved until you submit'}</Text>
       </AppHeader>
       <KeyboardScroll ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} footer={
         <View style={{ flexDirection: 'row', gap: S.md, padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
