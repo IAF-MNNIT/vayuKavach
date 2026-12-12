@@ -122,7 +122,7 @@ export default function ReportScreen({ go }) {
         footer={
           <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
             <Animated.View style={{ transform: [{ translateX: shake }] }}>
-              <Button title={Object.keys(errors).length ? `Fix ${Object.keys(errors).length} field(s) to submit` : 'Submit Accident Report'} icon="send" variant="alert" onPress={submit} />
+              <Button title={Object.keys(errors).length ? `Fix ${Object.keys(errors).length} ${Object.keys(errors).length === 1 ? 'field' : 'fields'} to submit` : 'Submit Accident Report'} icon="send" variant="alert" onPress={submit} />
             </Animated.View>
           </View>
         }>
@@ -270,7 +270,7 @@ function Done({ done, go }) {
         <Card accent={hi ? C.alert : C.warning} style={{ alignSelf: 'stretch', gap: 4 }}>
           <Text style={F.label}>LOCATION RISK STATUS</Text>
           <Text style={F.title}>{done.location}</Text>
-          <Text style={[F.body, { color: C.text }]}>This location now has <Text style={{ fontWeight: '700' }}>{done.count}</Text> report(s) and is tagged <Text style={{ fontWeight: '700', color: hi ? C.alert : C.warning }}>{done.tag}</Text>.</Text>
+          <Text style={[F.body, { color: C.text }]}>This location now has <Text style={{ fontWeight: '700' }}>{done.count}</Text> {done.count === 1 ? 'report' : 'reports'} and is tagged <Text style={{ fontWeight: '700', color: hi ? C.alert : C.warning }}>{done.tag}</Text>.</Text>
         </Card>
         <Button title="View Accident Insights" icon="insights" variant="alert" onPress={() => go('insights', { tab: 'accident' })} style={{ alignSelf: 'stretch' }} />
         <Button title="Report another" icon="add" variant="alertOutline" onPress={() => go('report', { n: Date.now() })} style={{ alignSelf: 'stretch' }} />

@@ -100,7 +100,7 @@ export default function FiringReportScreen({ go }) {
         footer={
           <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
             <Animated.View style={{ transform: [{ translateX: shake }] }}>
-              <Button title={nErr ? `Fix ${nErr} field(s) to submit` : 'Submit Incident Report'} icon="send" variant="alert" onPress={submit} />
+              <Button title={nErr ? `Fix ${nErr} ${nErr === 1 ? 'field' : 'fields'} to submit` : 'Submit Incident Report'} icon="send" variant="alert" onPress={submit} />
             </Animated.View>
           </View>
         }>

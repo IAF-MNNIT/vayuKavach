@@ -80,7 +80,7 @@ export default function ProfileScreen({ back, go }) {
     finally { setBusy(false); }
   };
   const confirmLogout = () => Alert.alert('Sign out?',
-    pending ? `${pending} record(s) are still waiting to upload. They stay on this phone and upload after the next sign-in.` : 'You can sign in again at any time.',
+    pending ? `${pending} ${pending === 1 ? 'record is' : 'records are'} still waiting to upload. They stay on this phone and upload after the next sign-in.` : 'You can sign in again at any time.',
     [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', style: 'destructive', onPress: logout }]);
 
   return (

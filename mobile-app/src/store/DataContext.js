@@ -236,8 +236,8 @@ export function DataProvider({ children }) {
         pushed += p.pushed; nRej += out.nRejected;
       }
       setSync({ status: 'online', message: `Synced · ${new Date().toLocaleTimeString('en-IN')}`, lastSync: Date.now(), serverRev: rev, java: latest.current.sync.java });
-      if (nRej) notify(`${nRej} record(s) rejected by server validation; kept on this device`, 'warning');
-      else if (opts.announce && pushed) notify(`Uploaded ${pushed} record(s) to command server`);
+      if (nRej) notify(`${nRej} ${nRej === 1 ? 'record was' : 'records were'} rejected by server validation; kept on this device`, 'warning');
+      else if (opts.announce && pushed) notify(`Uploaded ${pushed} ${pushed === 1 ? 'record' : 'records'} to the command server`);
       await Promise.all(['road', 'mental', 'firing'].map(m => fetchRemote(st.serverUrl, m)));
       return true;
     } catch (e) {

@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { C, F, R, S, TONE } from '../theme';
-import { GradientFill, Glow, useReduceMotion } from './motion';
+import { GradientFill, Glow, useReduceMotion, settle } from './motion';
 
 export const Icon = ({ name, size = 20, color = C.text, style }) => <MaterialIcons name={name} size={size} color={color} style={style} />;
 
@@ -161,7 +161,7 @@ export function PulseDot({ color = C.sky, size = 8 }) {
   // like the other loops, it stays still when the phone's "remove animations" setting is on
   const reduce = useReduceMotion();
   useEffect(() => {
-    if (reduce) { a.setValue(1); return undefined; }
+    if (reduce) { settle(a, 1); return undefined; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(a, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
