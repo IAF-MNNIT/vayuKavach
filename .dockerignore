@@ -1,0 +1,12 @@
+# Allow-list: the Docker build sees only these files. Everything else (.env files, local data, keys,
+# the mobile app, node_modules) is never sent to the build and can never end up in the image.
+**
+!analytics-java/src/**
+!backend-node/package.json
+!backend-node/package-lock.json
+!backend-node/src/**
+!backend-node/data/surveySchema.json
+!backend-node/data/mentalSchema.json
+!backend-node/data/firingSchema.json
+!backend-node/data/seedSurveys.json
+!backend-node/data/seedAccidents.json

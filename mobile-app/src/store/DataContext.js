@@ -1,6 +1,7 @@
-// Offline-first data store: AsyncStorage on the device + optional sync with backend-node (Java engine).
-// Five independent collections (one per module and record type). Shared collections are merged with the
-// server; mental-health responses are upload-only and are removed from the device once the server has them.
+// Offline-first data store: AsyncStorage on the device + sync with backend-node (Java engine).
+// Five independent collections (one per module and record type). Shared collections follow the server through
+// incremental sync (see syncCore.js); mental-health responses are upload-only and leave the device once the
+// server has them.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -11,14 +12,12 @@ import { MODULES } from '../modules';
 import { present } from '../display';
 import seedSurveys from '../data/seedSurveys.json';
 import seedAccidents from '../data/seedAccidents.json';
+import { KINDS, SHARED, PHOTO_KINDS, START, markSynced, emptyData, isPending, cleanPos, posFor, buildPayload, applyV2, applyLegacy, validV2 } from './syncCore';
 
-export const KINDS = ['surveys', 'accidents', 'mentalSurveys', 'firingSurveys', 'firingReports'];
-const SHARED = ['surveys', 'accidents', 'firingSurveys', 'firingReports'];
-const PRIVATE = ['mentalSurveys'];
-const PHOTO_KINDS = ['accidents', 'firingReports'];
-const BATCH = 200; // server accepts at most 200 records per kind per sync
-const SYNC_BUDGET = 8 * 1024 * 1024; // bytes per sync request (server limit 12 MB): photo-heavy backlogs go in several rounds
+export { KINDS };
+const MAX_ROUNDS = 20; // requests per sync run (500 changes each); a bigger backlog continues in the next run
 const keyOf = kind => 'iaf.' + kind + '.v1';
+const K_SYNC = 'iaf.sync.v2'; // { server, cursor, epoch }: how far this phone has followed the server's changes
 // Photos waiting for upload are stored under their own keys, never inside the collection rows:
 // Android's AsyncStorage cannot read a row larger than ~2 MB, so rows must stay small.
 const PHOTO_PREFIX = 'iaf.photo.';
@@ -26,10 +25,6 @@ const photoKey = (kind, id) => PHOTO_PREFIX + kind + '.' + id;
 const K_SETTINGS = 'iaf.settings.v1';
 export const DEFAULT_SERVER = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const Ctx = createContext(null);
-
-const markSynced = list => list.map(r => Object.assign({}, r, { _synced: true }));
-const strip = r => { const o = Object.assign({}, r); delete o._synced; delete o._rejected; return o; };
-const emptyData = () => { const d = {}; KINDS.forEach(k => { d[k] = []; }); return d; };
 
 export function newId(prefix) {
   const d = new Date(); const p = n => String(n).padStart(2, '0');
@@ -52,8 +47,15 @@ export function DataProvider({ children }) {
   const blocked = useRef({}); // stored copies that could not be read: they are never overwritten
   const photos = useRef(new Map()); // photoKey -> base64 of photos waiting for upload (memory copy of the storage keys)
   const lastWarn = useRef(0);
+  const pos = useRef(Object.assign({}, START)); // sync position (persisted only after the data it describes)
+  const [posTick, setPosTick] = useState(0);
+  const savedPos = useRef(null);
+  const writes = useRef(Promise.resolve());
+  const legacyServer = useRef(false); // the server has no /api/v2/sync (older version): use the full sync
   const latest = useRef({});
   latest.current = { data, settings, filters, modFilters, sync };
+  // every change to the data goes through here, so the sync always reads the newest copy
+  const commit = useCallback(fn => { const next = fn(latest.current.data); latest.current.data = next; setData(next); return next; }, []);
 
   const notify = useCallback((text, tone = 'positive') => setToast({ id: Date.now(), text, tone }), []);
   const warnStorage = useCallback(() => {
@@ -92,26 +94,39 @@ export function DataProvider({ children }) {
         const st = await AsyncStorage.getItem(K_SETTINGS);
         if (st) { try { const p = JSON.parse(st); setSettings(prev => Object.assign({}, prev, p)); setApiKey(p.apiKey || ''); } catch (e) { /* corrupt settings: keep defaults */ } }
       } catch (e) { blocked.current.settings = true; }
+      try { const raw = await AsyncStorage.getItem(K_SYNC); if (raw) { let p = null; try { p = JSON.parse(raw); } catch (e) { /* corrupt: start from 0 */ } pos.current = cleanPos(p); savedPos.current = raw; } }
+      catch (e) { /* unreadable: start from 0, the first sync downloads everything again */ }
+      latest.current.data = d;
       setData(d);
       setReady(true);
       if (unreadable) notify('Some saved records could not be read; they were left untouched on this phone', 'warning');
     })();
   }, []);
-  // persist only the collections that changed; a failed write is retried at the next change and reported
+  // persist only the collections that changed; a failed write is retried at the next change and reported.
+  // The sync position is saved only after the data it describes is on disk: if the app stops in between, the
+  // phone downloads those changes again (harmless, records merge by id) instead of skipping them.
   useEffect(() => {
     if (!ready) return;
+    const jobs = [];
     KINDS.forEach(k => {
       if (blocked.current[k]) return;
       const json = JSON.stringify(data[k]);
       if (saved.current[k] !== json) {
         const prev = saved.current[k]; saved.current[k] = json;
-        AsyncStorage.setItem(keyOf(k), json).catch(() => { if (saved.current[k] === json) saved.current[k] = prev; warnStorage(); });
+        jobs.push(AsyncStorage.setItem(keyOf(k), json).then(() => true, () => { if (saved.current[k] === json) saved.current[k] = prev; warnStorage(); return false; }));
       }
     });
-  }, [data, ready]);
+    const posJson = JSON.stringify(pos.current);
+    const sharedBlocked = SHARED.some(k => blocked.current[k]); // its data is not being saved: never move the position
+    writes.current = writes.current.then(() => Promise.all(jobs)).then(oks => {
+      if (sharedBlocked || !oks.every(Boolean) || savedPos.current === posJson) return;
+      return AsyncStorage.setItem(K_SYNC, posJson).then(() => { savedPos.current = posJson; }, () => {});
+    });
+  }, [data, ready, posTick]);
   useEffect(() => {
     if (ready && !blocked.current.settings) AsyncStorage.setItem(K_SETTINGS, JSON.stringify(settings)).catch(() => {});
     setApiKey(settings.apiKey || '');
+    legacyServer.current = false; // another server (or an updated one): try the incremental sync again
   }, [settings, ready]);
   // photo data waiting for upload: from memory, else from its storage key
   const getPhoto = async (kind, id) => {
@@ -165,7 +180,7 @@ export function DataProvider({ children }) {
   }, [sigOf]);
 
   const doSync = useCallback(async (opts = {}) => {
-    const { settings: st, data: d } = latest.current;
+    const { settings: st } = latest.current;
     if (!st.serverUrl) return false;
     // no session: records stay on the device until someone signs in (they are never tied to the account)
     if (!hasAuthToken()) { setSync(s => Object.assign({}, s, { status: 'offline', message: 'Sign in to sync with the server' })); return false; }
@@ -173,65 +188,50 @@ export function DataProvider({ children }) {
     busy.current = true;
     setSync(s => Object.assign({}, s, { status: 'syncing', message: 'Syncing…' }));
     try {
-      // pending records, photos attached from their own keys, within a byte budget (the rest goes next round)
-      const payload = {}; let pushed = 0, bytes = 0, more = false;
-      for (const k of KINDS) {
-        const list = [];
-        for (const r of d[k]) {
-          if (r._synced || r._rejected) continue;
-          if (list.length >= BATCH) { more = true; break; }
-          const o = strip(r);
-          if (o.photo && o.photo.pending) {
-            const b64 = await getPhoto(k, r.id);
-            o.photo = b64 ? { uri: o.photo.uri, base64: b64, mime: o.photo.mime } : { uri: o.photo.uri };
+      let pushed = 0, nRej = 0, rev = null, more = true, rounds = 0;
+      while (more) {
+        if (++rounds > MAX_ROUNDS) { again.current = true; break; } // continue in a new run (keeps the UI responsive)
+        // waiting records, photos attached from their own keys, within a byte budget (the rest goes next round)
+        const p = await buildPayload(latest.current.data, getPhoto);
+        let out = null;
+        if (!legacyServer.current) {
+          const at = posFor(pos.current, st.serverUrl);
+          let res = null;
+          try { res = await api.syncV2(st.serverUrl, { cursor: at.cursor, epoch: at.epoch || undefined, records: p.records }); }
+          catch (e) { if (e && e.status === 404) legacyServer.current = true; else throw e; }
+          if (res) {
+            if (!validV2(res)) throw new Error('Unexpected reply from server');
+            const fresh = res.reset === true || at.cursor === 0; // first sync or server data replaced: rebuild
+            commit(cur => { out = applyV2(cur, res, p.records, fresh); return out.data; });
+            pos.current = { server: at.server, cursor: res.cursor, epoch: res.epoch }; setPosTick(t => t + 1);
+            rev = res.rev; more = res.hasMore || p.more;
           }
-          const size = JSON.stringify(o).length;
-          if (pushed + list.length > 0 && bytes + size > SYNC_BUDGET) { more = true; break; }
-          bytes += size; list.push(o);
         }
-        payload[k] = list; pushed += list.length;
+        if (legacyServer.current) {
+          const res = await api.sync(st.serverUrl, p.records);
+          commit(cur => { out = applyLegacy(cur, res, p.records); return out.data; });
+          rev = res.rev; more = p.more;
+        }
+        // the server now holds these records' photos: their local upload copies can go
+        dropPhotos(out.photoDone.map(([k, id]) => photoKey(k, id)));
+        pushed += p.pushed; nRej += out.nRejected;
       }
-      const res = await api.sync(st.serverUrl, payload);
-      if (more) again.current = true; // only after a successful round: never a fast retry loop while offline
-      const stored = res.stored || {}; const rejectedIds = {};
-      // the server now holds these records' photos: their local upload copies can go
-      dropPhotos([].concat(...PHOTO_KINDS.map(k => (stored[k] || []).map(id => photoKey(k, id)))));
-      (res.rejected || []).forEach(x => { (rejectedIds[x.kind] = rejectedIds[x.kind] || {})[x.id] = (x.errors || []).join('; '); });
-      setData(cur => {
-        const next = Object.assign({}, cur);
-        for (const k of SHARED) {
-          if (!Array.isArray(res[k])) continue;
-          const keep = {}; if (PHOTO_KINDS.indexOf(k) >= 0) cur[k].forEach(r => { if (r.photo && r.photo.uri) keep[r.id] = r.photo.uri; });
-          const server = markSynced(res[k].map(r => keep[r.id] && r.photo ? Object.assign({}, r, { photo: Object.assign({}, r.photo, { uri: keep[r.id] }) }) : r));
-          const onServer = new Set(res[k].map(r => r.id));
-          // records the server did not take stay on the device (flagged if the server rejected them)
-          const leftover = cur[k].filter(r => !r._synced && !onServer.has(r.id)).map(r => rejectedIds[k] && rejectedIds[k][r.id] !== undefined ? Object.assign({}, r, { _rejected: rejectedIds[k][r.id] || 'rejected by server' }) : r);
-          next[k] = server.concat(leftover);
-        }
-        for (const k of PRIVATE) {
-          const done = new Set(stored[k] || []);
-          next[k] = cur[k].filter(r => !done.has(r.id)).map(r => rejectedIds[k] && rejectedIds[k][r.id] !== undefined ? Object.assign({}, r, { _rejected: rejectedIds[k][r.id] || 'rejected by server' }) : r);
-        }
-        latest.current.data = next;
-        return next;
-      });
-      const nRej = (res.rejected || []).length;
-      setSync({ status: 'online', message: `Synced · ${new Date().toLocaleTimeString('en-IN')}`, lastSync: Date.now(), serverRev: res.rev, java: latest.current.sync.java });
+      setSync({ status: 'online', message: `Synced · ${new Date().toLocaleTimeString('en-IN')}`, lastSync: Date.now(), serverRev: rev, java: latest.current.sync.java });
       if (nRej) notify(`${nRej} record(s) rejected by server validation; kept on this device`, 'warning');
       else if (opts.announce && pushed) notify(`Uploaded ${pushed} record(s) to command server`);
       await Promise.all(['road', 'mental', 'firing'].map(m => fetchRemote(st.serverUrl, m)));
       return true;
     } catch (e) {
-      const msg = e && e.code === 'AUTH_REQUIRED' ? 'Sign in again to sync' : e && e.code === 'PASSWORD_CHANGE_REQUIRED' ? 'Set a new password to sync' : e && e.status === 401 ? 'Server needs a valid access key (Settings)' : 'Offline: data saved on device, will sync later';
+      const msg = e && e.code === 'AUTH_REQUIRED' ? 'Sign in again to sync' : e && e.code === 'PASSWORD_CHANGE_REQUIRED' ? 'Set a new password to sync' : e && e.status === 401 ? 'Server needs a valid access key (Settings)' : e && e.status === 429 ? 'Server busy: will sync again shortly' : 'Offline: data saved on device, will sync later';
       setSync(s => Object.assign({}, s, { status: 'offline', message: msg }));
       return false;
     } finally {
       busy.current = false;
       if (again.current) { again.current = false; setTimeout(() => doSyncRef.current(), 100); }
     }
-  }, [fetchRemote, notify]);
+  }, [fetchRemote, notify, commit]);
   const doSyncRef = useRef(doSync); doSyncRef.current = doSync;
-  const hasPending = () => KINDS.some(k => latest.current.data[k].some(r => !r._synced && !r._rejected));
+  const hasPending = () => KINDS.some(k => latest.current.data[k].some(isPending));
 
   // initial sync + live polling for other devices' submissions
   useEffect(() => {
@@ -242,8 +242,11 @@ export function DataProvider({ children }) {
       if (!st.serverUrl || busy.current || !hasAuthToken()) return;
       try {
         const r = await api.rev(st.serverUrl);
-        // sync when offline before, when another device changed the data, or when records are still waiting to upload
-        if (sy.status !== 'online' || r.rev !== sy.serverRev || hasPending()) doSync();
+        // sync when offline before, when another device changed the data (the server is past this phone's
+        // position, or its data was replaced), or when records are still waiting to upload
+        const at = posFor(pos.current, st.serverUrl);
+        const changed = legacyServer.current ? r.rev !== sy.serverRev : (!r || r.rev !== at.cursor || r.epoch !== at.epoch);
+        if (sy.status !== 'online' || changed || hasPending()) doSync();
       } catch (e) { if (sy.status === 'online') setSync(s => Object.assign({}, s, { status: 'offline', message: 'Connection lost: working offline' })); }
     }, 10000);
     return () => clearInterval(id);
@@ -266,47 +269,46 @@ export function DataProvider({ children }) {
       AsyncStorage.setItem(pk, b64).catch(() => {
         // could not store it: the report stays, the photo is kept on this phone only (unless the immediate sync already sent it)
         warnStorage();
-        setData(cur => Object.assign({}, cur, { [kind]: cur[kind].map(x => x.id === rec.id && x.photo && x.photo.pending ? Object.assign({}, x, { photo: { uri: x.photo.uri, localOnly: true } }) : x) }));
+        commit(cur => Object.assign({}, cur, { [kind]: cur[kind].map(x => x.id === rec.id && x.photo && x.photo.pending ? Object.assign({}, x, { photo: { uri: x.photo.uri, localOnly: true } }) : x) }));
       });
     }
-    // update the snapshot the sync reads right away, so the immediate sync below already includes this record
-    latest.current.data = Object.assign({}, latest.current.data, { [kind]: latest.current.data[kind].concat([r2]) });
-    setData(cur => Object.assign({}, cur, { [kind]: cur[kind].concat([r2]) }));
+    // commit updates the snapshot the sync reads right away, so the immediate sync below includes this record
+    commit(cur => Object.assign({}, cur, { [kind]: cur[kind].concat([r2]) }));
     const m = Object.keys(MODULES).find(k => MODULES[k].surveys === kind || MODULES[k].reports === kind);
     if (m) setRemote(r => Object.assign({}, r, { [m]: null }));
     setTick(Date.now());
     setTimeout(() => doSync({ announce: true }), 50);
-  }, [doSync]);
+  }, [doSync, commit]);
   const addSurvey = useCallback(rec => addRecord('surveys', rec), [addRecord]);
   const addAccident = useCallback(rec => addRecord('accidents', rec), [addRecord]);
   const setModFilter = useCallback((m, patch) => setModFilters(f => Object.assign({}, f, { [m]: Object.assign({}, f[m], patch) })), []);
   // clears this device only: server data is managed by the administrator (npm run reset-data)
   const clearDevice = useCallback(async () => {
-    const empty = emptyData();
-    latest.current.data = empty; setData(empty); setRemote({ road: null, mental: null, firing: null });
-    // forget the server revision so the shared data downloads again right away (the poll only syncs on changes)
+    commit(() => emptyData()); setRemote({ road: null, mental: null, firing: null });
+    // forget the sync position so the shared data downloads again from the start
+    pos.current = Object.assign({}, START); setPosTick(t => t + 1);
     setSync(s => Object.assign({}, s, { serverRev: null }));
     try { await AsyncStorage.multiRemove(Object.keys(MODULES).map(k => MODULES[k].draftKey)); } catch (e) { /* ignore */ }
     try { const keys = await AsyncStorage.getAllKeys(); dropPhotos(keys.filter(k => k.indexOf(PHOTO_PREFIX) === 0)); } catch (e) { /* ignore */ }
     photos.current.clear();
     notify('All data on this device was deleted', 'info');
     if (latest.current.settings.serverUrl) setTimeout(() => doSyncRef.current(), 300);
-  }, [notify]);
+  }, [notify, commit]);
   const updateSettings = useCallback(p => { blocked.current.settings = false; setSettings(s => Object.assign({}, s, p)); }, []);
   // records the server rejected stay on the device; the user can retry them (e.g. after a server update) or discard them
   const rejectedList = [];
   KINDS.forEach(k => data[k].forEach(r => { if (r._rejected) rejectedList.push({ kind: k, id: r.id, reason: r._rejected }); }));
   const retryRejected = useCallback(() => {
-    setData(cur => { const n = Object.assign({}, cur); KINDS.forEach(k => { n[k] = cur[k].map(r => { if (!r._rejected) return r; const o = Object.assign({}, r); delete o._rejected; return o; }); }); latest.current.data = n; return n; });
+    commit(cur => { const n = Object.assign({}, cur); KINDS.forEach(k => { n[k] = cur[k].map(r => { if (!r._rejected) return r; const o = Object.assign({}, r); delete o._rejected; return o; }); }); return n; });
     setTimeout(() => doSyncRef.current({ announce: true }), 100);
-  }, []);
+  }, [commit]);
   const discardRejected = useCallback(() => {
     const gone = [];
     KINDS.forEach(k => latest.current.data[k].forEach(r => { if (r._rejected && PHOTO_KINDS.indexOf(k) >= 0) gone.push(photoKey(k, r.id)); }));
     dropPhotos(gone);
-    setData(cur => { const n = Object.assign({}, cur); KINDS.forEach(k => { n[k] = cur[k].filter(r => !r._rejected); }); return n; });
+    commit(cur => { const n = Object.assign({}, cur); KINDS.forEach(k => { n[k] = cur[k].filter(r => !r._rejected); }); return n; });
     notify('Rejected records discarded', 'info');
-  }, [notify]);
+  }, [notify, commit]);
   // tests a server address + access key without saving them (the saved key is restored afterwards)
   const testServer = useCallback(async (url, key) => {
     setApiKey(key || '');

@@ -1,4 +1,9 @@
 node_modules/
+# Docker deployment: secrets, certificates, backups and built bundles never go into git
+/.env
+/certs/
+/backups/
+/dist/
 analytics-java/build/
 analytics-java/target/
 backend-node/data/surveys.json

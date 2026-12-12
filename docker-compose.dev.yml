@@ -1,0 +1,10 @@
+# Development only: publishes MongoDB on this computer (127.0.0.1 only) so the server can run outside Docker
+# with "npm start" and MongoDB Compass can browse the data.
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d mongo
+# then in backend-node/.env:  MONGO_HOST=127.0.0.1  MONGO_USER=vayu_app  MONGO_PASSWORD=<MONGO_APP_PASSWORD>
+# (and no MONGODB_URI line, which would take precedence).
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:27017:27017"
+    networks: [backend, frontend]

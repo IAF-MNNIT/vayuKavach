@@ -33,7 +33,8 @@ const post = (body, extra) => Object.assign({ method: 'POST', body: JSON.stringi
 export const api = {
   health: base => req(base, '/api/health', {}, 4000),
   rev: base => req(base, '/api/rev', {}, 3000),
-  sync: (base, payload) => req(base, '/api/sync', post(payload), 25000),
+  sync: (base, payload) => req(base, '/api/sync', post(payload), 25000), // original full sync (older servers)
+  syncV2: (base, body) => req(base, '/api/v2/sync', post(body), 30000), // incremental: { cursor, epoch, records }
   insights: (base, f) => req(base, `/api/insights?rank=${encodeURIComponent(f.rankGroup || 'all')}&command=${encodeURIComponent(f.command || 'all')}&days=${f.days || 0}`, {}, 20000),
   moduleInsights: (base, m, f) => req(base, `/api/insights/${m}?group=${encodeURIComponent(f.group || 'all')}&days=${f.days || 0}`, {}, 20000),
   // accounts

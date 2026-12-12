@@ -58,6 +58,10 @@ const pick = a => a[Math.floor(rnd() * a.length)];
   ok(r.status === 400, 'array-like object instead of list refused', String(r.status));
   r = await send('POST', '/api/sync', { body: JSON.stringify({ surveys: new Array(200).fill(null) }), headers: { 'Content-Type': 'application/json' } });
   ok(r.status === 200 && r.json && r.json.rejected.length === 50, '200 null records: rejected list capped at 50', String(r.status) + ' ' + (r.json && r.json.rejected.length));
+  for (const b of ['{"cursor":0,"records":{"__proto__":[]}}', '{"cursor":0,"records":{"constructor":[]}}', '{"cursor":0,"records":[]}', '{"cursor":{"$gt":0}}', '{"cursor":"0"}', '{"cursor":9007199254740993}', '[]', 'null']) {
+    r = await send('POST', '/api/v2/sync', { body: b, headers: { 'Content-Type': 'application/json' } });
+    ok(r.status === 400 && r.json && r.json.error, 'v2 sync refuses ' + b, String(r.status) + ' ' + (r.txt || '').slice(0, 80));
+  }
   // 3. odd methods / paths
   for (const [m, p] of [['PUT', '/api/surveys'], ['PATCH', '/api/sync'], ['DELETE', '/api/surveys'], ['GET', '/api/surveys/../accidents'], ['GET', '/api/%2e%2e/package.json'], ['GET', '/api/insights/..%2f..%2fdata'], ['TRACE', '/api/health'], ['GET', '/api/export/..%2fsurveys.csv'], ['GET', '/api/export/mentalSurveys.CSV'], ['GET', '/' + 'a'.repeat(5000)]]) {
     r = await send(m, p);
@@ -70,7 +74,9 @@ const pick = a => a[Math.floor(rnd() * a.length)];
   for (let i = 0; i < N; i++) {
     const body = {}; const k = Math.floor(rnd() * 4); for (let j = 0; j < k; j++) body[pick(kinds)] = rnd() < 0.7 ? Array.from({ length: Math.floor(rnd() * 6) }, () => val(0)) : val(0);
     const raw = rnd() < 0.1 ? JSON.stringify(body).slice(0, Math.floor(rnd() * 40)) : JSON.stringify(body);
-    r = await send('POST', pick(['/api/sync', '/api/firingReports', '/api/mentalSurveys', '/api/accidents']), { body: raw, headers: { 'Content-Type': 'application/json' } });
+    const v2 = rnd() < 0.25; // incremental sync: the same bodies, wrapped as { cursor, records }
+    const raw2 = v2 ? JSON.stringify({ cursor: pick([0, 1, -1, 1.5, '3', null, 1e300]), records: body }) : raw;
+    r = await send('POST', v2 ? '/api/v2/sync' : pick(['/api/sync', '/api/firingReports', '/api/mentalSurveys', '/api/accidents']), { body: raw2, headers: { 'Content-Type': 'application/json' } });
     if (r.status === 429) { console.log('  (write budget exhausted after', i, 'random bodies)'); break; }
     worst = Math.max(worst, r.status);
     if (r.status >= 500 || r.status === 0 || r.json === null) { ok(false, 'random body #' + i, r.status + ' ' + (r.txt || r.err || '').slice(0, 120) + ' <= ' + raw.slice(0, 120)); }
