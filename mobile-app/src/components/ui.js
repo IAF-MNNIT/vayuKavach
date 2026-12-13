@@ -5,7 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { C, F, R, S, TONE } from '../theme';
-import { GradientFill, Glow } from './motion';
+import { GradientFill, Glow, useReduceMotion, settle } from './motion';
 
 export const Icon = ({ name, size = 20, color = C.text, style }) => <MaterialIcons name={name} size={size} color={color} style={style} />;
 
@@ -158,13 +158,16 @@ export function useGrow(deps, duration = 700) {
 
 export function PulseDot({ color = C.sky, size = 8 }) {
   const a = useRef(new Animated.Value(0)).current;
+  // like the other loops, it stays still when the phone's "remove animations" setting is on
+  const reduce = useReduceMotion();
   useEffect(() => {
+    if (reduce) { settle(a, 1); return undefined; }
     const loop = Animated.loop(Animated.sequence([
       Animated.timing(a, { toValue: 1, duration: 1100, easing: Easing.out(Easing.quad), useNativeDriver: true }),
       Animated.timing(a, { toValue: 0, duration: 0, useNativeDriver: true }),
     ]));
     loop.start(); return () => loop.stop();
-  }, []);
+  }, [reduce]);
   return (
     <View style={{ width: size * 2, height: size * 2, alignItems: 'center', justifyContent: 'center' }}>
       <Animated.View style={{ position: 'absolute', width: size * 2, height: size * 2, borderRadius: size, backgroundColor: color, opacity: a.interpolate({ inputRange: [0, 1], outputRange: [0.5, 0] }), transform: [{ scale: a.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1.4] }) }] }} />

@@ -7,7 +7,7 @@
   "purpose": "To understand stress, wellbeing and access to support among personnel, so that units can act early.",
   "confidentiality": "This survey is anonymous. Do not enter your name, service number or anyone else's name. Results are only ever shown as group statistics.",
   "instructions": "Please answer honestly; there are no right or wrong answers.",
-  "helpline": "If you are struggling or thinking of harming yourself, talk to someone today: Tele-MANAS 14416 (free, 24×7, confidential), your unit Medical Officer, or call 112 in an emergency.",
+  "helpline": "If you are struggling or thinking of harming yourself, talk to someone today: {helpline}, your unit Medical Officer, or call 112 in an emergency.",
   "estMinutes": "6–8 mins",
   "idPrefix": "MHS"
  },
@@ -292,7 +292,7 @@
      "ordinal": true,
      "short": "Thoughts of self-harm",
      "text": "In the past 2 weeks, have you had thoughts that life is not worth living, or of harming yourself?",
-     "note": "If you are having such thoughts now, please talk to someone today: Tele-MANAS 14416 (free, 24×7, confidential) or your unit Medical Officer. In an emergency call 112.",
+     "note": "If you are having such thoughts now, please talk to someone today: {helpline} or your unit Medical Officer. In an emergency call 112.",
      "options": [
       "No, not at all",
       "Once or twice",
@@ -680,7 +680,7 @@
     "tone": "critical",
     "priority": 98,
     "title": "Thoughts of self-harm reported",
-    "body": "{k} of {n} respondents ({p}) reported thoughts that life is not worth living, or of self-harm, in the past 2 weeks. Make sure counselling and Tele-MANAS (14416) details reach every section, and brief supervisors on warning signs."
+    "body": "{k} of {n} respondents ({p}) reported thoughts that life is not worth living, or of self-harm, in the past 2 weeks. Make sure counselling and mental health helpline details reach every section, and brief supervisors on warning signs."
    },
    {
     "id": "alcohol",

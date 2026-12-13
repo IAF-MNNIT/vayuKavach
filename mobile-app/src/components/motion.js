@@ -12,15 +12,28 @@ export function useBackGuard(fn) {
 }
 
 // ---------- reduce motion ----------
+// The last known setting, shared and read once at startup, so that a component mounting while animations are off
+// starts in that state. Every mount used to start from "animations on" and switch a moment later: each animation
+// began and was stopped at once, and the success badge stayed frozen at a quarter of its size.
+let reduceNow = false;
+AccessibilityInfo.isReduceMotionEnabled().then(v => { reduceNow = !!v; }).catch(() => {});
 export function useReduceMotion() {
-  const [r, setR] = useState(false);
+  const [r, setR] = useState(reduceNow);
   useEffect(() => {
     let alive = true;
-    AccessibilityInfo.isReduceMotionEnabled().then(v => { if (alive) setR(!!v); }).catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', v => setR(!!v));
+    const set = v => { reduceNow = !!v; if (alive) setR(!!v); };
+    AccessibilityInfo.isReduceMotionEnabled().then(set).catch(() => {});
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', set);
     return () => { alive = false; if (sub && sub.remove) sub.remove(); };
   }, []);
   return r;
+}
+
+// Animations switched off part-way: jump to the end state now, and again once the native side confirms the stop.
+// Its stop report carries the value it stopped at, which would otherwise overwrite the end state.
+export function settle(value, to) {
+  value.setValue(to);
+  value.stopAnimation(() => value.setValue(to));
 }
 
 let gid = 0;
@@ -57,11 +70,14 @@ export function Glow({ color = C.sky, opacity = 0.35, cx = '20%', cy = '0%', r =
 export function FadeIn({ delay = 0, from = 14, duration = 380, style, children }) {
   const reduce = useReduceMotion();
   const a = useRef(new Animated.Value(0)).current;
+  // The same animated view stays mounted either way. Swapping it for a plain View while animations are off,
+  // then back, showed it again at opacity 0 with nothing left to fade it in: the content stayed invisible
+  // after the phone's animations (or battery saver) were switched back on.
   useEffect(() => {
+    if (reduce) { settle(a, 1); return undefined; }
     const t = Animated.timing(a, { toValue: 1, duration, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
     t.start(); return () => t.stop();
-  }, []);
-  if (reduce) return <View style={style}>{children}</View>;
+  }, [reduce]);
   return <Animated.View style={[style, { opacity: a, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [from, 0] }) }] }]}>{children}</Animated.View>;
 }
 // wraps each child in FadeIn with an increasing delay (first ~8 children only)
@@ -74,7 +90,7 @@ function useLoop(make, deps = []) {
   const reduce = useReduceMotion();
   const a = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduce) { a.setValue(0); return undefined; }
+    if (reduce) { settle(a, 0); return undefined; }
     const l = Animated.loop(make(a)); l.start(); return () => l.stop();
   }, [reduce].concat(deps));
   return a;
@@ -165,7 +181,8 @@ export function SuccessCheck({ size = 96, color = C.success, bg = '#DCFCE7' }) {
   const reduce = useReduceMotion();
   const a = useRef(new Animated.Value(reduce ? 1 : 0)).current, ring = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (reduce) return undefined;
+    // animations off (possibly switched off mid-spring): show the finished badge, never a frozen half-size one
+    if (reduce) { settle(a, 1); settle(ring, 1); return undefined; }
     const s = Animated.parallel([
       Animated.spring(a, { toValue: 1, useNativeDriver: true, speed: 9, bounciness: 12 }),
       Animated.timing(ring, { toValue: 1, duration: 900, delay: 120, easing: Easing.out(Easing.quad), useNativeDriver: true }),

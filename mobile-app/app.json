@@ -2,7 +2,7 @@
   "expo": {
     "name": "Vayu Kavach",
     "slug": "iaf-road-safety",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "backgroundColor": "#0B192C",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "in.gov.iaf.roadsafety",
-      "versionCode": 3,
+      "versionCode": 4,
       "permissions": [
         "CAMERA",
         "READ_MEDIA_IMAGES",

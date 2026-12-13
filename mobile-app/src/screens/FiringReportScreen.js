@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Animated, ScrollView, View, Text, TextInput, Switch, Image, KeyboardAvoidingView, Alert } from 'react-native';
+import { Animated, ScrollView, View, Text, TextInput, Switch, Image, Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useData, newId } from '../store/DataContext';
 import { C, F, S, R, FIRING_SEVERITY_COLOR } from '../theme';
@@ -8,6 +8,7 @@ import { Section, Field, PHOTO_OPTS, photoFromAsset } from './ReportScreen';
 import { MODULES } from '../modules';
 import { SuccessCheck, useBackGuard } from '../components/motion';
 import { DateTimeField } from '../components/Calendar';
+import { KeyboardScroll } from '../components/KeyboardScroll';
 
 const M = MODULES.firing;
 const R_ = M.schema.report;
@@ -33,6 +34,7 @@ export default function FiringReportScreen({ go }) {
   const [done, setDone] = useState(null);
   const shake = useRef(new Animated.Value(0)).current;
   const scroller = useRef(null);
+  const serviceRef = useRef(null);
   const ys = useRef({}); // section positions, for scrolling to the first error
   const at = k => ev => { ys.current[k] = ev.nativeEvent.layout.y; };
   // leaving a half-filled report asks first (Android back and the header arrow)
@@ -94,8 +96,14 @@ export default function FiringReportScreen({ go }) {
     <View style={{ flex: 1 }}>
       <AppHeader kicker={R_.kicker} title={R_.title} onBack={leave}
         right={<View style={{ backgroundColor: C.alert, borderRadius: R.full, paddingHorizontal: S.sm, paddingVertical: 3 }}><Text style={[F.labelSm, { color: C.white }]}>INCIDENT</Text></View>} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      <KeyboardScroll ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }}
+        footer={
+          <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
+            <Animated.View style={{ transform: [{ translateX: shake }] }}>
+              <Button title={nErr ? `Fix ${nErr} ${nErr === 1 ? 'field' : 'fields'} to submit` : 'Submit Incident Report'} icon="send" variant="alert" onPress={submit} />
+            </Animated.View>
+          </View>
+        }>
           <Card accent={C.alert} style={{ backgroundColor: C.alertContainer, borderColor: '#FCA5A5' }}>
             <Text style={[F.body, { color: C.onAlertContainer }]}><Text style={{ fontWeight: '700' }}>If anyone is hurt, get medical help and call 112 first.</Text> Make the weapon safe and do not disturb it before inspection. Use this form to log any unintended discharge, with or without injury.</Text>
           </Card>
@@ -107,8 +115,8 @@ export default function FiringReportScreen({ go }) {
             </View>
             {!f.anonymous ? (
               <View style={{ gap: S.sm }}>
-                <Field label="Your name *" value={f.witnessName} onChange={v => set('witnessName', v)} placeholder="e.g. Sgt A. Kumar" error={errors.witnessName} maxLength={80} />
-                <Field label="Service ID" value={f.serviceId} onChange={v => set('serviceId', v)} placeholder="optional" autoCapitalize="characters" maxLength={40} />
+                <Field label="Your name *" value={f.witnessName} onChange={v => set('witnessName', v)} placeholder="e.g. Sgt A. Kumar" error={errors.witnessName} maxLength={80} autoCapitalize="words" next={serviceRef} />
+                <Field ref={serviceRef} label="Service ID" value={f.serviceId} onChange={v => set('serviceId', v)} placeholder="optional" autoCapitalize="characters" maxLength={40} />
               </View>
             ) : <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><Icon name="visibility-off" size={16} color={C.success} /><Text style={[F.label, { color: C.success }]}>Identity hidden</Text></View>}
           </Section>
@@ -147,7 +155,7 @@ export default function FiringReportScreen({ go }) {
           </Section>
 
           <Section title="What happened? *" icon="description" onLayout={at('description')}>
-            <TextInput style={[inp, { minHeight: 110, textAlignVertical: 'top', paddingTop: S.md, borderColor: errors.description ? C.alert : C.outlineVariant }]} multiline maxLength={1500}
+            <TextInput style={[inp, { minHeight: 110, textAlignVertical: 'top', paddingTop: S.md, borderColor: errors.description ? C.alert : C.outlineVariant }]} multiline maxLength={1500} accessibilityLabel="What happened"
               placeholder="Sequence of events, weapon state, who was handling it (no names needed), anything unusual about the weapon…" placeholderTextColor={C.outline} value={f.description} onChangeText={v => set('description', v)} />
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
               {errors.description ? <Text style={[F.labelSm, { color: C.alert }]}>{errors.description}</Text> : <View />}
@@ -170,13 +178,7 @@ export default function FiringReportScreen({ go }) {
               </View>
             )}
           </Section>
-        </ScrollView>
-      </KeyboardAvoidingView>
-      <View style={{ padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
-        <Animated.View style={{ transform: [{ translateX: shake }] }}>
-          <Button title={nErr ? `Fix ${nErr} field(s) to submit` : 'Submit Incident Report'} icon="send" variant="alert" onPress={submit} />
-        </Animated.View>
-      </View>
+      </KeyboardScroll>
     </View>
   );
 }

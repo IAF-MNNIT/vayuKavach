@@ -375,10 +375,18 @@ app.get('/api/insights/:module(mental|firing)', wrap(async (req, res) => {
   // mental health: no filtered views (comparing them could isolate a person), and results are published in batches
   if (m === 'mental' && (group !== 'all' || days !== 0)) return res.status(400).json({ error: 'Mental-health results are not available by group or period (privacy)' });
   const rev = store.version();
+  const received = m === 'mental' ? ((await safeCounts()).mentalSurveys || 0) : null;
   const surveys = m === 'mental' ? await publishedMental() : await store.kindFile(M.surveys);
   const reports = M.reports ? await store.kindFile(M.reports) : null;
   try {
     const out = await runEngine({ module: m, rev, group, days, files: { schema: M.schema, surveys, reports } });
+    if (m === 'mental') {
+      // group results only: drop each respondent's index score, which phones never need
+      if (out.survey && Array.isArray(out.survey.indices)) out.survey.indices.forEach(ix => { delete ix.values; });
+      // lets the app explain why the figures move only every MENTAL_BATCH responses (a counter, never content)
+      out.publishBatch = MENTAL_BATCH;
+      out.received = Math.max(received, (out.survey && out.survey.n) || 0);
+    }
     res.json(Object.assign({ rev: store.getRev() }, out));
   } catch (e) { engineDown(res, e); }
 }));

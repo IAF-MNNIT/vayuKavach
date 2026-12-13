@@ -2,6 +2,7 @@ import React from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, SEVERITY_COLOR } from '../theme';
+import { plural } from '../display';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, Badge, SectionTitle } from '../components/ui';
 import { Sparkline } from '../charts';
 import { GradientFill, Glow, Stagger, Glide } from '../components/motion';
@@ -19,6 +20,7 @@ export default function DashboardScreen({ go }) {
   };
   const thisWeek = surveys.filter(r => Date.now() - Date.parse(r.timestamp) < 7 * 86400000).length;
   const topHot = a.hotspots ? a.hotspots[0] : null;
+  const critical = ((a.severity || []).find(x => x.label === 'Critical') || { count: 0 }).count;
   const online = sync.status === 'online';
 
   return (
@@ -26,7 +28,7 @@ export default function DashboardScreen({ go }) {
       <AppHeader kicker="Module" title="Road Safety" onBack={() => go('home')} right={
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <PressableScale onPress={() => go('settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: S.sm, height: 30, borderRadius: R.full, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)' }}>
-            {online ? <PulseDot size={6} /> : <Icon name="cloud-off" size={14} color="#FCD34D" />}
+            {online ? <PulseDot size={6} /> : <Icon name={sync.status === 'syncing' ? 'sync' : 'cloud-off'} size={14} color={sync.status === 'syncing' ? C.sky : '#FCD34D'} />}
             <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Live' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
           </PressableScale>
           <PressableScale onPress={() => go('settings')} accessibilityLabel="Settings"><Icon name="settings" color={C.white} /></PressableScale>
@@ -64,7 +66,7 @@ export default function DashboardScreen({ go }) {
             <Card style={{ flex: 1 }} onPress={() => go('insights', { tab: 'accident' })}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase' }]}>Accidents</Text><Icon name="report" size={18} color={C.alert} /></View>
               <AnimatedNumber value={accidents.length} style={[F.metric, { marginTop: 6 }]} />
-              <Text style={[F.labelSm, { color: C.alert }]}>{a.severity ? a.severity[2].count : 0} critical</Text>
+              <Text style={[F.labelSm, { color: C.alert }]}>{critical} critical</Text>
             </Card>
           </View>
         </View>
@@ -82,7 +84,7 @@ export default function DashboardScreen({ go }) {
               <View style={{ flex: 1 }}>
                 <Text style={F.label}>TOP HOTSPOT</Text>
                 <Text style={F.title}>{topHot.location}</Text>
-                <Text style={F.body}>{topHot.count} reports · {topHot.critical} critical</Text>
+                <Text style={F.body}>{plural(topHot.count, 'report')} · {topHot.critical} critical</Text>
               </View>
               <Badge text={topHot.tag} tone={topHot.tag === 'HIGH RISK' ? 'critical' : 'warning'} />
             </View>
@@ -102,7 +104,7 @@ export default function DashboardScreen({ go }) {
             </PressableScale>
           ))}
         </View>
-        <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}{pending ? ` · ${pending} pending upload` : ''} · Engine: {insights.engine === 'java' ? 'Java (server)' : 'On-device'}</Text>
+        <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}{pending ? ` · ${pending} pending upload` : ''}</Text>
         </Stagger>
       </ScrollView>
     </View>

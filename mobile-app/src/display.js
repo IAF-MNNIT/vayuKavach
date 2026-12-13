@@ -7,6 +7,9 @@
 //  - Mental Health / Inadvertent Firing: the composite 0-100 indices (Distress, Support gap, Equipment risk,
 //    Unsafe practice) and everything derived from them. Only figures read directly from the answers are shown.
 
+// "1 report", "2 reports"; "1 person", "3 people"
+export const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
 const ROAD_HIDDEN = {
   's-risk': 1, 's-exp': 1, 's-age': 1, 's-rank': 1, // risk index and its group comparisons
   's-q6-pair': 1, // Spearman correlation pairs

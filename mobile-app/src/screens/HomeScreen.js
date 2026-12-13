@@ -5,7 +5,9 @@ import { C, F, S, R } from '../theme';
 import { AppHeader, Icon, PressableScale, PulseDot, Emblem } from '../components/ui';
 import { SkyBackdrop, GradientFill, FadeIn, Float, Breathe, Spin, Glide } from '../components/motion';
 import { MODULES } from '../modules';
+import { plural } from '../display';
 import { APP_NAME, APP_NAME_HI, TAGLINE } from '../brand';
+import { HelplineCard } from '../components/Helpline';
 
 // module card palettes: gradient icon bubble + a soft tinted card
 const PAL = {
@@ -42,14 +44,17 @@ function Motif({ k, color }) {
 
 // Landing page: one big button per independent module
 export default function HomeScreen({ go }) {
-  const { data, sync, doSync, pending, moduleInsights } = useData();
+  const { data, sync, doSync, pending, mental } = useData();
   const [refreshing, setRefreshing] = React.useState(false);
   const online = sync.status === 'online';
-  const mh = moduleInsights('mental');
   const stats = {
-    road: `${data.surveys.length} surveys · ${data.accidents.length} accident reports`,
-    mental: mh && mh.survey ? `${mh.survey.n} anonymous responses${online ? '' : ' on this device'}` : 'Anonymous survey',
-    firing: `${data.firingSurveys.length} surveys · ${data.firingReports.length} incident reports`,
+    road: `${plural(data.surveys.length, 'survey')} · ${plural(data.accidents.length, 'accident report')}`,
+    // published statistics only (complete groups of 5); responses on this phone are counted separately below
+    mental: mental.published === null ? 'Anonymous survey' : `${mental.published} anonymous responses`,
+    firing: `${plural(data.firingSurveys.length, 'survey')} · ${plural(data.firingReports.length, 'incident report')}`,
+  };
+  const notes = {
+    mental: `${mental.pending ? `${mental.pending} waiting to upload from this phone · ` : ''}figures update every ${mental.batch} responses (privacy)`,
   };
   const order = ['road', 'mental', 'firing'];
   return (
@@ -98,6 +103,7 @@ export default function HomeScreen({ go }) {
                   <View style={{ alignSelf: 'flex-start', marginTop: 6, paddingHorizontal: S.sm, paddingVertical: 2, borderRadius: R.full, backgroundColor: M.bg }}>
                     <Text style={[F.labelSm, { color: M.color }]}>{stats[k]}</Text>
                   </View>
+                  {notes[k] ? <Text style={[F.labelSm, { marginTop: 2, fontWeight: '400' }]}>{notes[k]}</Text> : null}
                 </View>
                 <Icon name="chevron-right" size={28} color={M.color} />
               </PressableScale>
@@ -106,11 +112,7 @@ export default function HomeScreen({ go }) {
         })}
 
         <FadeIn delay={420}>
-          <View style={{ flexDirection: 'row', gap: S.md, alignItems: 'center', padding: S.md, borderRadius: R.lg, overflow: 'hidden', borderWidth: 1, borderColor: '#99F6E4' }}>
-            <GradientFill colors={['#CCFBF1', '#E0F2FE']} />
-            <Breathe min={0.92} max={1.08} duration={3600}><Icon name="support-agent" size={28} color={MODULES.mental.color} /></Breathe>
-            <Text style={[F.body, { flex: 1, color: C.text }]}>Need to talk? <Text style={{ fontWeight: '700' }}>Tele-MANAS 14416</Text> is free, confidential and open 24×7. In an emergency call <Text style={{ fontWeight: '700' }}>112</Text>.</Text>
-          </View>
+          <HelplineCard fancy />
         </FadeIn>
         <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}{pending ? ` · ${pending} waiting to upload` : ''}</Text>
       </ScrollView>

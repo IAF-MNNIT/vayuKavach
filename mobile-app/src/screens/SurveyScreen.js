@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, View, Text, TextInput, KeyboardAvoidingView, Linking } from 'react-native';
+import { Animated, ScrollView, View, Text, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useData, newId } from '../store/DataContext';
 import { PAIRS, riskOf } from '../engine/survey';
@@ -8,6 +8,10 @@ import { C, F, S, R, DIV } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
 import { MODULES } from '../modules';
 import { Confetti, SuccessCheck, useBackGuard } from '../components/motion';
+import { KeyboardScroll } from '../components/KeyboardScroll';
+import { HelplineCard } from '../components/Helpline';
+import UploadStatus from '../components/UploadStatus';
+import { withHelpline, EMERGENCY_NUMBER } from '../brand';
 
 // list of answer keys a question needs, with required flag
 function fieldsOf(q) {
@@ -26,7 +30,7 @@ function isAnswered(q, key, a) {
 export default function SurveyScreen({ go, module = 'road' }) {
   const M = MODULES[module] || MODULES.road;
   const schema = M.schema; const sections = schema.sections; const DRAFT = M.draftKey;
-  const { addSurvey, addRecord, insights, moduleInsights } = useData();
+  const { addSurvey, addRecord } = useData();
   const [step, setStep] = useState(0);
   const loaded = useRef(false);
   const [a, setA] = useState({});
@@ -106,25 +110,21 @@ export default function SurveyScreen({ go, module = 'road' }) {
     AsyncStorage.removeItem(DRAFT).catch(() => {});
     tap('success');
     if (module !== 'road') {
-      const before = moduleInsights(module);
-      addRecord(M.surveys, rec);
-      const ixs = (schema.analytics && schema.analytics.indices) || [];
-      setDone({
-        id: rec.id, rec,
-        scores: ixs.map((ix, k) => {
-          const mine = indexScore(ix, rec);
-          const cohort = before && before.survey && before.survey.indices && before.survey.indices[k] ? before.survey.indices[k].values || [] : [];
-          return { ix, mine, band: mine === null ? null : ix.bands[bandIndex(ix.bands, mine)], pctile: mine !== null && cohort.length ? cohort.filter(v => v < mine).length / cohort.length : null };
-        }),
+      // Mental health: decide here whether to offer the helpline, and keep only that yes/no. The answers
+      // themselves are not kept by this screen once submitted (on a shared phone the next person must not see them).
+      const selfHarm = module === 'mental' && typeof rec.selfharm === 'string' && rec.selfharm !== 'No, not at all';
+      const high = ((schema.analytics && schema.analytics.indices) || []).some(ix => {
+        const v = indexScore(ix, rec);
+        return v !== null && ix.bands[bandIndex(ix.bands, v)].tone === 'critical';
       });
+      addRecord(M.surveys, rec);
+      setDone({ id: rec.id, needSupport: module === 'mental' && (selfHarm || high) });
+      setA({});
       return;
     }
     addSurvey(rec);
-    // personal feedback vs cohort
-    const mine = 100 * PAIRS.reduce((s, p) => s + riskOf(p, Number(rec[p.outside])), 0) / PAIRS.length;
-    const vals = (insights.survey.riskIndex && insights.survey.riskIndex.values) || [];
-    const lower = vals.filter(v => v < mine).length;
-    setDone({ id: rec.id, mine, pctile: vals.length ? lower / vals.length : null, gaps: PAIRS.filter(p => riskOf(p, Number(rec[p.outside])) - riskOf(p, Number(rec[p.inside])) >= 0.25).map(p => p.label) });
+    // personal feedback: habits that slip outside campus
+    setDone({ id: rec.id, gaps: PAIRS.filter(p => riskOf(p, Number(rec[p.outside])) - riskOf(p, Number(rec[p.inside])) >= 0.25).map(p => p.label) });
   };
 
   const again = () => { loaded.current = true; setDone(null); setA({}); setStep(0); };
@@ -144,31 +144,29 @@ export default function SurveyScreen({ go, module = 'road' }) {
             <PressableScale key={s.id} onPress={() => { if (i < step) move(i - step); }} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= step ? C.sky : 'rgba(255,255,255,0.15)' }}><View /></PressableScale>
           ))}
         </View>
-        <Text style={[F.labelSm, { color: '#BAC7E1', marginTop: 6 }]}>{answeredReq}/{totalReq} mandatory answers · {sec.subtitle} · draft auto-saved</Text>
+        <Text style={[F.labelSm, { color: '#BAC7E1', marginTop: 6 }]}>{answeredReq}/{totalReq} mandatory answers · {sec.subtitle} · {persist ? 'draft auto-saved' : 'not saved until you submit'}</Text>
       </AppHeader>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-          <Animated.View style={{ gap: S.lg, transform: [{ translateX: slide }] }}>
-            {step === 0 ? (
-              <View style={{ gap: S.md }}>
-                <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}<Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} {schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
-                {schema.meta.helpline ? <HelpCard text={schema.meta.helpline} /> : null}
-              </View>
-            ) : null}
-            {sec.questions.map(q => (
-              <View key={q.id} onLayout={e => { ys.current[q.id] = e.nativeEvent.layout.y; }}>
-                <Question q={q} a={a} set={set} missing={missing} ys={ys} scales={schema.scales} />
-              </View>
-            ))}
+      <KeyboardScroll ref={scroller} contentContainerStyle={{ padding: S.lg, gap: S.lg, paddingBottom: 40 }} footer={
+        <View style={{ flexDirection: 'row', gap: S.md, padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
+          <Button title="Previous" icon="chevron-left" variant="secondary" disabled={step === 0} onPress={() => move(-1)} style={{ flex: 1 }} />
+          <Animated.View style={{ flex: 1.4, transform: [{ translateX: shake }] }}>
+            <Button title={step === sections.length - 1 ? 'Submit Survey' : `Next · ${answeredInStep}/${stepFields.length}`} icon={step === sections.length - 1 ? 'send' : 'chevron-right'} onPress={next} />
           </Animated.View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-      <View style={{ flexDirection: 'row', gap: S.md, padding: S.md, borderTopWidth: 1, borderTopColor: C.outlineVariant, backgroundColor: C.white }}>
-        <Button title="Previous" icon="chevron-left" variant="secondary" disabled={step === 0} onPress={() => move(-1)} style={{ flex: 1 }} />
-        <Animated.View style={{ flex: 1.4, transform: [{ translateX: shake }] }}>
-          <Button title={step === sections.length - 1 ? 'Submit Survey' : `Next · ${answeredInStep}/${stepFields.length}`} icon={step === sections.length - 1 ? 'send' : 'chevron-right'} onPress={next} />
+        </View>}>
+        <Animated.View style={{ gap: S.lg, transform: [{ translateX: slide }] }}>
+          {step === 0 ? (
+            <View style={{ gap: S.md }}>
+              <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}<Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} {schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
+              {schema.meta.helpline ? <HelplineCard title="Support is available" body={withHelpline(schema.meta.helpline)} /> : null}
+            </View>
+          ) : null}
+          {sec.questions.map(q => (
+            <View key={q.id} onLayout={e => { ys.current[q.id] = e.nativeEvent.layout.y; }}>
+              <Question q={q} a={a} set={set} missing={missing} ys={ys} scales={schema.scales} />
+            </View>
+          ))}
         </Animated.View>
-      </View>
+      </KeyboardScroll>
     </View>
   );
 }
@@ -177,7 +175,7 @@ function Q({ q, missing, children, title, sub }) {
   return (
     <View style={{ backgroundColor: C.white, borderRadius: R.lg, borderWidth: missing ? 2 : 1, borderColor: missing ? C.alert : C.outlineVariant, padding: S.lg, gap: S.sm }}>
       <Text style={F.title}>{title}{q.required ? <Text style={{ color: C.alert }}> *</Text> : null}</Text>
-      {q.note ? <HelpCard text={q.note} compact /> : null}
+      {q.note ? <HelpCard text={withHelpline(q.note)} compact /> : null}
       {sub}
       {children}
       {missing ? <Text style={[F.labelSm, { color: C.alert }]}>This question is mandatory</Text> : null}
@@ -203,7 +201,7 @@ function Question({ q, a, set, missing, ys, scales }) {
         <View style={grid ? { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm } : { gap: S.sm }}>
           {q.options.map(o => <Option key={o} label={o} on={a[q.id] === o} onPress={() => set(q.id, o)} style={grid ? { width: '48%' } : null} />)}
         </View>
-        {q.allowOther && a[q.id] === 'Other' ? <TextInput style={inp} placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} /> : null}
+        {q.allowOther && a[q.id] === 'Other' ? <TextInput style={inp} placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} returnKeyType="done" accessibilityLabel={title + ': other'} /> : null}
       </Q>
     );
   }
@@ -217,14 +215,14 @@ function Question({ q, a, set, missing, ys, scales }) {
     return (
       <Q q={q} title={title} missing={missing[q.id]} sub={<Text style={[F.label, { color: sel.length === q.maxSelect ? C.warning : C.primary }]}>{sel.length} of {q.maxSelect} selected</Text>}>
         {q.options.map(o => <Option key={o} label={o} on={sel.indexOf(o) >= 0} onPress={() => toggle(o)} square badge={sel.indexOf(o) >= 0 ? sel.indexOf(o) + 1 : null} />)}
-        {sel.indexOf('Other') >= 0 ? <TextInput style={inp} placeholder="Other: enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} /> : null}
+        {sel.indexOf('Other') >= 0 ? <TextInput style={inp} placeholder="Other: enter your answer" placeholderTextColor={C.outline} value={a[q.id + '_other'] || ''} onChangeText={t => set(q.id + '_other', t)} maxLength={200} returnKeyType="done" accessibilityLabel={title + ': other'} /> : null}
       </Q>
     );
   }
   if (q.type === 'text') {
     return (
       <Q q={q} title={title} missing={missing[q.id]}>
-        <TextInput style={[inp, { minHeight: 100, textAlignVertical: 'top', paddingTop: S.md }]} multiline placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id] || ''} onChangeText={t => set(q.id, t)} maxLength={1000} />
+        <TextInput style={[inp, { minHeight: 100, textAlignVertical: 'top', paddingTop: S.md }]} multiline placeholder="Enter your answer" placeholderTextColor={C.outline} value={a[q.id] || ''} onChangeText={t => set(q.id, t)} maxLength={1000} accessibilityLabel={title} />
         <Text style={[F.labelSm, { textAlign: 'right' }]}>{(a[q.id] || '').length}/1000</Text>
       </Q>
     );
@@ -307,7 +305,8 @@ function Completion({ done, go, onAgain }) {
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
         <SuccessCheck />
         <Text style={F.headline}>Survey recorded</Text>
-        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is saved on this device and is now part of the live analytics.</Text>
+        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is now part of the live analytics.</Text>
+        <UploadStatus kind="surveys" id={done.id} go={go} />
         <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={done.gaps.length ? C.warning : C.success}>
           <Text style={F.label}>YOUR SAFETY HABITS: INSIDE VS OUTSIDE CAMPUS</Text>
           {done.gaps.length ? <Text style={[F.body, { color: C.text }]}>Your habits slip outside campus for: <Text style={{ fontWeight: '700' }}>{done.gaps.join(', ')}</Text>. The same rules protect you on leave.</Text>
@@ -333,25 +332,25 @@ function HelpCard({ text, compact }) {
 }
 
 function GenericCompletion({ done, go, M, module, onAgain }) {
-  const r = done.rec;
-  const selfHarm = module === 'mental' && typeof r.selfharm === 'string' && r.selfharm !== 'No, not at all';
-  const high = done.scores.some(x => x.band && x.band.tone === 'critical');
-  const needSupport = module === 'mental' && (selfHarm || high);
-  const call = () => { Linking.openURL('tel:14416').catch(() => {}); };
+  const mental = module === 'mental';
+  const { mental: mh } = useData();
   return (
     <View style={{ flex: 1 }}>
       <AppHeader kicker={M.schema.meta.shortTitle} title="Submission complete" onBack={() => go(M.home)} />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
-        {needSupport ? (
-          <View style={{ alignSelf: 'stretch', backgroundColor: '#CCFBF1', borderRadius: R.lg, padding: S.lg, gap: S.sm, borderLeftWidth: 4, borderLeftColor: '#0F766E' }}>
-            <Text style={[F.titleLg, { color: '#134E4A' }]}>You don't have to deal with this alone</Text>
-            <Text style={[F.body, { color: '#134E4A' }]}>Your answers suggest things are hard right now. Talking to someone helps. Tele-MANAS is free, confidential and open 24×7, or speak to your unit Medical Officer. If you are in immediate danger, call 112.</Text>
-            <Button title="Call Tele-MANAS 14416" icon="call" onPress={call} />
+        {done.needSupport ? (
+          <View style={{ alignSelf: 'stretch' }}>
+            <HelplineCard solid title="You don't have to deal with this alone"
+              body={`Your answers suggest things are hard right now. Talking to someone helps: call the helpline below, or speak to your unit Medical Officer. If you are in immediate danger, call ${EMERGENCY_NUMBER}.`} />
           </View>
         ) : null}
-        <SuccessCheck color={module === 'mental' ? '#0F766E' : C.success} bg={module === 'mental' ? '#CCFBF1' : C.successContainer} />
+        <SuccessCheck color={mental ? '#0F766E' : C.success} bg={mental ? '#CCFBF1' : C.successContainer} />
         <Text style={F.headline}>Response recorded</Text>
-        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. {module === 'mental' ? 'Your response is anonymous: it is uploaded without your name and only ever reported as group statistics.' : 'Your response is saved on this device and is now part of the live analytics.'}</Text>
+        {mental
+          ? <Text style={[F.body, { textAlign: 'center' }]}>Your response is anonymous: it is uploaded without your name, removed from this phone once the server has it, and only ever reported as group statistics.</Text>
+          : <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is now part of the live analytics.</Text>}
+        <UploadStatus kind={M.surveys} id={done.id} anonymous={mental} go={go} />
+        {mental ? <Text style={[F.labelSm, { textAlign: 'center' }]}>For privacy, statistics update after every {mh.batch} responses, so no one's answers can be singled out. Yours is counted once its group of {mh.batch} is complete.</Text> : null}
         <Button title="View Data Insights" icon="insights" onPress={() => go(M.insights, { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />
         {M.report ? <Button title="Report an Inadvertent Firing" icon="report" variant="alert" onPress={() => go(M.report)} style={{ alignSelf: 'stretch' }} /> : null}
         <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />
