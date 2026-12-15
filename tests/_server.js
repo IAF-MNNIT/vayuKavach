@@ -10,7 +10,6 @@ const net = require('net');
 const os = require('os');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', 'backend-node');
-const { MongoClient } = require(path.join(ROOT, 'node_modules', 'mongodb'));
 const URI = process.env.TEST_MONGODB_URI || 'mongodb://127.0.0.1:27117';
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -21,9 +20,9 @@ const section = t => console.log('- ' + t);
 
 // ---------- servers ----------
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.on('error', rej); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); }); });
-const running = [], clients = [], databases = new Set();
+const running = [], databases = new Set();
 let mongo = null;
-async function client() { if (!mongo) { mongo = new MongoClient(URI, { serverSelectionTimeoutMS: 4000 }); await mongo.connect().catch(e => { console.error(`No test database at ${URI} (${e.message}). Set TEST_MONGODB_URI, see tests/_server.js.`); process.exit(2); }); } return mongo; }
+async function client() { if (!mongo) { const { MongoClient } = require(path.join(ROOT, 'node_modules', 'mongodb')); mongo = new MongoClient(URI, { serverSelectionTimeoutMS: 4000 }); await mongo.connect().catch(e => { console.error(`No test database at ${URI} (${e.message}). Set TEST_MONGODB_URI, see tests/_server.js.`); process.exit(2); }); } return mongo; }
 async function newDb(prefix = 'vayutest') { const name = `${prefix}_${crypto.randomBytes(5).toString('hex')}`; databases.add(name); return { name, db: (await client()).db(name) }; }
 
 // nothing from this computer's own .env or environment may leak into a test server: every setting the server
@@ -97,7 +96,7 @@ class Portal {
 // the Supreme Admin of a test server, signed in with a password of their own
 async function supreme(srv, password = 'Monsoon-River-42') {
   const out = srv.run('supremeAdmin.js').out, m = /Temporary password:\s+(\S+)/.exec(out);
-  if (!m) throw new Error('no one-time password: ' + out);
+  if (!m) throw new Error('no temporary password: ' + out);
   const p = new Portal(srv), r = await p.signIn(SUPREME, m[1], password);
   if (r.status !== 200 || r.json.stage !== 'full') throw new Error('Supreme Admin sign-in failed: ' + r.text);
   p.password = password;

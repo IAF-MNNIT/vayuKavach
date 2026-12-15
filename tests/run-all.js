@@ -1,17 +1,19 @@
 // Runs every test suite. usage: node tests/run-all.js [name ...]     e.g. node tests/run-all.js sync-v2 parity
 // Needs a MongoDB in which test databases may be created and dropped (TEST_MONGODB_URI, see _server.js), Java 17 and the
 // built statistics engine; the portal suite also needs the built portal and Chrome or Edge. The suites marked "live" test
-// a running server: each gets a fresh one of its own here.
+// a running server: each gets a fresh one of its own here. The docker suite (needs Docker, takes minutes) only runs when it
+// is named: node tests/run-all.js docker
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { start, client, suite, ok } = require('./_server');
 
 const SUITES = [
-  // [file, arguments, live]
+  // [file, arguments, live, only if named]
   ['permissions.test.js'], ['auth-otp.test.js'], ['smsc.test.js'], ['admin-portal.test.js'], ['portal.test.mjs'], ['migrations.test.js'],
   ['app-auth.test.mjs'], ['validator-fuzz.test.mjs'], ['plain-text.test.mjs'], ['parity.test.js', ['60']],
   ['api-security.test.js', ['test-key', '--ratelimit'], true], ['sync-v2.test.js', ['test-key'], true], ['app-sync.test.mjs', ['test-key'], true], ['http-abuse.test.js', ['test-key'], true],
+  ['docker.test.mjs', [], false, true],
 ];
 const only = process.argv.slice(2);
 const runFile = (file, args, env) => new Promise(res => {
@@ -22,9 +24,9 @@ const runFile = (file, args, env) => new Promise(res => {
 
 suite('All suites', async () => {
   await client(); const rows = [];
-  for (const [file, args, live] of SUITES) {
+  for (const [file, args, live, named] of SUITES) {
     const name = file.replace(/\.test\.m?js$/, '');
-    if ((only.length && !only.includes(name)) || !fs.existsSync(path.join(__dirname, file))) continue;
+    if ((only.length ? !only.includes(name) : named) || !fs.existsSync(path.join(__dirname, file))) continue;
     console.log(`\n========== ${name} ==========`);
     const t = Date.now(), srv = live ? await start() : null;
     const r = await runFile(file, args, srv ? { IAF_API: srv.base } : {});
