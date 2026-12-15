@@ -314,6 +314,10 @@ suite('Admin portal tests', async () => {
     ok(same(rows, days.map((d, i) => `Day of week,${d},${on[i]}`)) && on.filter(Boolean).length > 1, 'reports are counted under the right day of the week', rows);
   }
   r = await A.get('/users/export?format=xlsx'); ok(r.status === 200 && parts(r.buffer)['xl/worksheets/sheet1.xml'].includes(plain.number), 'users as an Excel file');
+  { // what looks like one of Excel's character codes must arrive as it was typed
+    const { workbook } = require(path.join(ROOT, 'src', 'admin', 'xlsx.js')), table = v => parts(workbook([{ title: 'T', columns: [{ label: 'C', type: 'text' }], rows: [[v]] }]))['xl/worksheets/sheet1.xml'];
+    ok(table('a _x0041_x000d_ b').includes('>a _x005F_x0041_x005F_x000d_ b<') && table('a _x41_ _y0041_ _b').includes('>a _x41_ _y0041_ _b<'), 'character codes of Excel stay plain text', table('a _x0041_x000d_ b').slice(-200));
+  }
   r = await A.get('/users/export?format=exe'); ok(r.status === 400, 'other formats are refused', r.text);
   r = await A.get('/audit/export?format=csv'); ok(r.status === 200 && r.text.includes('Exported the activity log') && r.text.split('\r\n').length > 100, 'the activity log as a file', r.text.split('\r\n').length);
 

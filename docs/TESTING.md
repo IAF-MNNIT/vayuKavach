@@ -87,14 +87,14 @@ To see the end of a session without waiting for an hour, start the server with `
 
 ## Results of version 2.0.0
 
-Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 15 December 2026:
+Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 16 December 2026:
 
 | Suite | Passed | Failed |
 |---|---|---|
 | `permissions` | 5,209 | 0 |
 | `auth-otp` | 132 | 0 |
 | `smsc` | 43 | 0 |
-| `admin-portal` | 471 | 0 |
+| `admin-portal` | 472 | 0 |
 | `portal` | 228 | 0 |
 | `migrations` | 45 | 0 |
 | `app-auth` | 97 | 0 |
@@ -111,5 +111,7 @@ Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 15 December 2026:
 The release version of the app was checked by hand on an Android 17 emulator. Docker was tested with Docker Engine 29.10 and Compose 5.8 on Ubuntu, without root rights; on Windows the PowerShell scripts controlled this same engine.
 
 The offline bundle was built with both scripts (`make-bundle.sh` and `make-bundle.ps1`) and installed on an empty engine by the steps in `INSTALL.md`: signing in with random codes sent through a simulated SMSC, HTTPS, backup and restore. The same was done with the oldest supported versions, Docker Engine 24.0.9 and Compose 2.24.0.
+
+The portal's nine Excel exports were opened in Microsoft Excel 16 and compared with the CSV files of the same data: 6,448 cells, no difference. The data contained text that looks like a formula, a number or a date, as well as Hindi, emoji and line breaks.
 
 **Not tested:** sending real SMS, because the interface of the IAF SMSC is not known yet, and Docker Desktop itself.
