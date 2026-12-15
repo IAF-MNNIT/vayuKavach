@@ -116,10 +116,12 @@ export function Spin({ duration = 5000, style, children }) {
 }
 // moves children left -> right across `width` (e.g. a car along a road)
 export function Glide({ width = 60, duration = 3000, style, children }) {
+  const reduce = useReduceMotion();
   const a = useLoop(v => Animated.sequence([
     Animated.timing(v, { toValue: 1, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
     Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
   ]));
+  if (reduce) return <View style={style}>{children}</View>; // at rest in the middle: the path starts and ends invisible
   return <Animated.View style={[style, { opacity: a.interpolate({ inputRange: [0, 0.1, 0.85, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-width / 2, width / 2] }) }] }]}>{children}</Animated.View>;
 }
 

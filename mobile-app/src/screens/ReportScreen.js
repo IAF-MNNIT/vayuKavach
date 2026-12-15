@@ -9,6 +9,7 @@ import { SuccessCheck, useBackGuard } from '../components/motion';
 import { DateTimeField } from '../components/Calendar';
 import { keyProps } from '../components/Form';
 import { KeyboardScroll } from '../components/KeyboardScroll';
+import UploadStatus from '../components/UploadStatus';
 
 const SEV_META = {
   'Minor': { icon: 'healing', desc: 'Property damage or scratches, no hospital visit' },
@@ -266,7 +267,8 @@ function Done({ done, go }) {
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
         <SuccessCheck />
         <Text style={F.headline}>Report logged</Text>
-        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Accident insights have been updated.</Text>
+        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. It counts in the accident insights as soon as the server has it.</Text>
+        <UploadStatus kind="accidents" id={done.id} go={go} />
         <Card accent={hi ? C.alert : C.warning} style={{ alignSelf: 'stretch', gap: 4 }}>
           <Text style={F.label}>LOCATION RISK STATUS</Text>
           <Text style={F.title}>{done.location}</Text>

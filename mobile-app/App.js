@@ -101,7 +101,7 @@ function Shell() {
   const back = () => { const p = parentOf(route, settingsFrom.current); if (p) go(p); };
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!auth.user || covered) return !!(backGuard.over && backGuard.over()); // the sign-in screen: one step back, or leave the app
+      if (!auth.user || covered) return !!(backGuard.over && backGuard.over()); // the sign-in screen: one step back, uncover the app, or leave it
       if (backGuard.current && backGuard.current()) return true; // the screen handled it (previous step, confirm discard)
       const p = parentOf(route, settingsFrom.current); if (p) { go(p); return true; } return false;
     });

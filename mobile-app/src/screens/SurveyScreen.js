@@ -305,7 +305,7 @@ function Completion({ done, go, onAgain }) {
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
         <SuccessCheck />
         <Text style={F.headline}>Survey recorded</Text>
-        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is now part of the live analytics.</Text>
+        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response counts in the statistics as soon as the server has it.</Text>
         <UploadStatus kind="surveys" id={done.id} go={go} />
         <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={done.gaps.length ? C.warning : C.success}>
           <Text style={F.label}>YOUR SAFETY HABITS: INSIDE VS OUTSIDE CAMPUS</Text>
@@ -348,7 +348,7 @@ function GenericCompletion({ done, go, M, module, onAgain }) {
         <Text style={F.headline}>Response recorded</Text>
         {mental
           ? <Text style={[F.body, { textAlign: 'center' }]}>Your response is anonymous: it is uploaded without your name, removed from this phone once the server has it, and only ever reported as group statistics.</Text>
-          : <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response is now part of the live analytics.</Text>}
+          : <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response counts in the statistics as soon as the server has it.</Text>}
         <UploadStatus kind={M.surveys} id={done.id} anonymous={mental} go={go} />
         {mental ? <Text style={[F.labelSm, { textAlign: 'center' }]}>For privacy, statistics update after every {mh.batch} responses, so no one's answers can be singled out. Yours is counted once its group of {mh.batch} is complete.</Text> : null}
         <Button title="View Data Insights" icon="insights" onPress={() => go(M.insights, { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />

@@ -54,7 +54,11 @@ export default function AuthScreen() {
   useEffect(() => { if (server.current !== settings.serverUrl) { server.current = settings.serverUrl; setSent(null); toMobile(); } }, [settings.serverUrl]);
 
   const toMobile = text => { setStep('mobile'); setCode(''); setErrors({}); setMsg(text || null); };
-  useBackGuard(() => { if (step === 'mobile') return false; toMobile(); return true; }, 'over');
+  // Android's Back button: one step back; over the app it uncovers what was being done, so that nothing is lost
+  useBackGuard(() => {
+    if (step !== 'mobile') toMobile(); else if (ended) workOffline(); else return false;
+    return true;
+  }, 'over');
 
   const explain = e => {
     const text = authError(e);
