@@ -6,56 +6,51 @@
 //  - POST /api/v2/sync  incremental: the phone sends { cursor, records } and gets every shared record with
 //    seq > cursor (at most 500 per reply, hasMore says "ask again"). Every phone converges to identical data.
 //  - POST /api/sync     the original full sync, kept unchanged for app builds that do not use v2 yet.
-//  - GET  /api/rev      the latest seq, for the app's 10-second "anything new?" check.
+//  - GET  /api/rev      the latest seq, for the app's periodic "anything new?" check (every 15 minutes).
 //
-// Security model (see README "Security"):
+// Security model (see README "Security" and docs/AUTHENTICATION.md):
 //  - API_KEY (optional env): when set, every /api route except /api/health needs header X-API-Key.
-//  - Login (JWT, see auth.js): every /api route except health, signup and login needs header
-//    "Authorization: Bearer <token>". Anyone may sign up. Accounts are never linked to surveys or reports.
-//  - Admin routes (raw mental-health records and their CSV, user list, password reset) need an account with
-//    role "admin" (npm run make-admin -- <email>), or the legacy ADMIN_TOKEN env sent as header X-Admin-Token.
+//  - Sign-in: mobile number and one-time password (signin.js). Every other /api route needs a live session,
+//    header "Authorization: Bearer <token>" (sessions.js). Accounts are never linked to surveys or reports.
+//  - Nothing here is for administrators. The admin portal has its own API on its own port (adminApi.js), its own
+//    sign-in and its own sessions; being an administrator gives no extra rights in the app.
 //  - Records are whitelisted + validated, insert-only (never overwritten or deleted through the API),
 //    photos must be real JPEG/PNG.
-//  - Mental-health responses are upload-only: they are never sent back to devices, only aggregated
+//  - Mental-health responses are upload-only: they are never sent back to anyone, only aggregated
 //    statistics are, and results are suppressed below a minimum group size.
 const express = require('express');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const crypto = require('crypto');
 const cfg = require('./config');
 const db = require('./db');
 const store = require('./store');
-const { runEngine, checkJava } = require('./javaBridge');
+const secrets = require('./secrets');
+const { checkJava } = require('./javaBridge');
 const { clean } = require('./validate');
 const auth = require('./auth');
 const users = require('./users');
+const sessions = require('./sessions');
+const signin = require('./signin');
+const insights = require('./insights');
+const migrate = require('./migrate');
+const admins = require('./admin/admins');
+const audit = require('./admin/audit');
+const otp = require('./otp');
+const mobiles = require('./mobile');
+const { cleanProfile } = require('./profile');
+const { wrap, isObj, safeEq, limiter, jsonOnly, requestLog, notFound, errorHandler } = require('./http');
 
-const { PORT, API_KEY, ADMIN_TOKEN, CORS_ORIGIN, UPLOADS } = cfg;
+const { PORT, API_KEY, CORS_ORIGIN, UPLOADS } = cfg;
 const MAX_PER_KIND = 200; // records per kind per sync request
 const V2_PAGE = 500; // records per v2 sync reply
 const { SHARED, PRIVATE } = store;
-const MODULES = {
-  mental: { schema: path.join(cfg.DATA_DIR, 'mentalSchema.json'), surveys: 'mentalSurveys', reports: null },
-  firing: { schema: path.join(cfg.DATA_DIR, 'firingSchema.json'), surveys: 'firingSurveys', reports: 'firingReports' },
-};
-const groupOptions = {};
-for (const m of Object.keys(MODULES)) {
-  const sc = JSON.parse(fs.readFileSync(MODULES[m].schema, 'utf8'));
-  const ff = sc.analytics.filterField; let opts = [];
-  sc.sections.forEach(s => s.questions.forEach(q => { if (q.id === ff) opts = q.options; }));
-  groupOptions[m] = ['all'].concat(opts);
-}
-const ROAD_RANKS = ['all', 'Officers', 'Airmen'];
-const ROAD_COMMANDS = ['all', 'WAC', 'SWAC', 'CAC', 'EAC', 'SAC', 'TC', 'MC'];
 const PHOTO_RE = /^[A-Za-z0-9_-]+\.(jpg|png)$/;
 
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', cfg.TRUST_PROXY ? 1 : false); // see config.js: only behind the HTTPS proxy
 app.set('case sensitive routing', true); // '/api/insights/MENTAL' or '/api/MENTALSURVEYS' must not match the real routes
-// async handlers: hand any error to the JSON error handler instead of crashing the process
-const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 process.on('unhandledRejection', e => console.error('  unhandled rejection:', e && e.message ? e.message : e));
 
 // ---------- security headers ----------
@@ -73,156 +68,81 @@ app.use((req, res, next) => {
   if (CORS_ORIGIN && req.headers.origin === CORS_ORIGIN) {
     res.setHeader('Access-Control-Allow-Origin', CORS_ORIGIN);
     res.setHeader('Vary', 'Origin');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key, X-Admin-Token');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-API-Key');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH');
     if (req.method === 'OPTIONS') return res.sendStatus(204);
   }
   next();
 });
 
-// ---------- rate limiting (fixed 1-minute window per client IP) ----------
-const hits = new Map();
-function limiter(max, name) {
-  return (req, res, next) => {
-    const now = Date.now(); const key = (req.ip || req.socket.remoteAddress || '?') + '|' + (name || max);
-    let h = hits.get(key);
-    if (!h || now - h.start > 60000) { h = { start: now, n: 0 }; hits.set(key, h); }
-    if (++h.n > max) { res.setHeader('Retry-After', '60'); return res.status(429).json({ error: 'Too many requests, slow down' }); }
-    next();
-  };
-}
-setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (now - h.start > 120000) hits.delete(k); }, 60000).unref();
 const writeLimit = limiter(120, 'write'); // all record writes share one budget per client
 
-// ---------- auth ----------
-const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+// ---------- access key and session ----------
 function requireKey(req, res, next) {
   if (!API_KEY || req.path === '/api/health') return next();
   if (safeEq(req.get('X-API-Key') || '', API_KEY)) return next();
   return res.status(401).json({ error: 'Missing or invalid API key' });
 }
-// the signed-in account for a request: a valid, unexpired token whose account still exists and whose
-// token version still matches (a password change or reset invalidates older tokens)
+const OPEN = ['/api/health', '/api/auth/otp/request', '/api/auth/otp/verify', '/api/auth/register'].concat(signin.RETIRED);
+// the signed-in account for a request, or why there is none: { user, sid } | { expired } | { inactive } | null
 async function accountOf(req) {
-  const p = auth.verifyToken(auth.bearer(req));
-  if (!p) return null;
-  const u = await users.byId(p.sub);
-  return u && (u.tokenVersion || 0) === p.tv ? u : null;
+  const s = await sessions.readApp(auth.bearer(req));
+  if (!s || s.expired) return s;
+  const u = await users.byId(s.userId);
+  if (u && u.status !== 'active') return { inactive: true };
+  return u && !s.ended ? { user: u, sid: s.sid } : null;
 }
-const OPEN = ['/api/health', '/api/auth/signup', '/api/auth/login'];
-// while an admin-issued temporary password is in use, only these work (so the user must choose a new one)
-const PW_CHANGE_ONLY = ['/api/auth/me', '/api/auth/password'];
 const requireAuth = wrap(async (req, res, next) => {
   if (!req.path.startsWith('/api/') && !req.path.startsWith('/uploads/')) return next();
   if (OPEN.indexOf(req.path) >= 0) return next();
-  const u = await accountOf(req);
-  if (!u) {
-    // legacy admin header still works for admin routes (scripts, tests); requireAdmin checks it again
-    if (ADMIN_TOKEN && safeEq(req.get('X-Admin-Token') || '', ADMIN_TOKEN)) { req.legacyAdmin = true; return next(); }
-    return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
-  }
-  if (u.mustChangePassword && PW_CHANGE_ONLY.indexOf(req.path) < 0) return res.status(403).json({ error: 'Set a new password first', code: 'PASSWORD_CHANGE_REQUIRED' });
-  req.user = u;
-  next();
+  const a = await accountOf(req);
+  if (a && a.user) { req.user = a.user; req.sid = a.sid; return next(); }
+  if (a && a.expired) return res.status(401).json({ error: 'Your session has ended. Please sign in again.', code: 'SESSION_EXPIRED' });
+  if (a && a.inactive) return res.status(401).json({ error: 'This account has been deactivated. Please contact your unit administrator.', code: 'ACCOUNT_INACTIVE' });
+  return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
 });
-function requireAdmin(req, res, next) {
-  if (req.user && req.user.role === 'admin') return next();
-  if (ADMIN_TOKEN && safeEq(req.get('X-Admin-Token') || '', ADMIN_TOKEN)) return next();
-  return res.status(403).json({ error: 'Admin access required' });
-}
 
-app.use((req, res, next) => { const t = Date.now(); res.on('finish', () => console.log(`${req.method} ${req.path} -> ${res.statusCode} (${Date.now() - t} ms)`)); next(); });
+app.use(requestLog);
 // rate limit and access key are checked BEFORE any body is parsed, so unauthorised clients cannot make the server parse large bodies
 app.use('/api', limiter(600));
 app.use(requireKey);
-app.use(requireAuth); // token checked before any body is parsed, too
-// write endpoints only accept JSON bodies (415 otherwise), then parse them with a size cap
-app.use((req, res, next) => {
-  if ((req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') && req.path.startsWith('/api/') && !req.is('application/json')) return res.status(415).json({ error: 'Content-Type must be application/json' });
-  next();
-});
+app.use(requireAuth); // session checked before any body is parsed, too
+app.use(jsonOnly); // then bodies are parsed with a size cap
 app.use(['/api/sync', '/api/v2/sync'], express.json({ limit: '12mb', strict: true })); // batches of records, may include photos
 app.use(['/api/accidents', '/api/firingReports'], express.json({ limit: '4mb', strict: true })); // one report + photo
 app.use(express.json({ limit: '256kb', strict: true }));                                       // everything else
-app.use('/uploads', limiter(300), (req, res, next) => { if (API_KEY && !safeEq(req.get('X-API-Key') || '', API_KEY)) return res.status(401).end(); if (!req.user && !req.legacyAdmin) return res.status(401).end(); next(); },
+app.use('/uploads', limiter(300), (req, res, next) => (req.user ? next() : res.status(401).end()),
   express.static(UPLOADS, { dotfiles: 'deny', index: false, setHeaders: r => r.setHeader('Content-Disposition', 'inline') }));
-
-// counts for /api/rev and health: from the cache, falling back to the last known value if the database is down
-async function safeCounts() {
-  try { return await store.counts(); } catch (e) { return store.lastCounts() || {}; }
-}
 
 // Health is reachable without a key or login (Docker uses it), but only reveals counts / engine details to
 // signed-in callers. 503 while the database cannot be reached.
 app.get('/api/health', wrap(async (req, res) => {
   const keyOk = !API_KEY || safeEq(req.get('X-API-Key') || '', API_KEY);
-  const a = { apiKey: !!API_KEY, login: true };
+  const a = { apiKey: !!API_KEY, login: true, method: 'mobile-otp' };
   const dbOk = await db.ping();
-  const u = keyOk && dbOk ? await accountOf(req).catch(() => null) : null;
-  const base = { ok: dbOk, service: 'iaf-safety-api', db: { ok: dbOk }, auth: a, time: new Date().toISOString() };
-  if (!u) return res.status(dbOk ? 200 : 503).json(base);
+  const who = keyOk && dbOk ? await accountOf(req).catch(() => null) : null;
+  const base = { ok: dbOk, service: 'iaf-safety-api', version: cfg.VERSION, db: { ok: dbOk }, auth: a, time: new Date().toISOString() };
+  if (!who || !who.user) return res.status(dbOk ? 200 : 503).json(base);
   const java = await checkJava();
-  res.json(Object.assign(base, { rev: store.getRev(), epoch: store.getEpoch(), counts: await safeCounts(), java: { available: java.available, version: java.version, jar: java.jar } }));
+  await store.refreshEpoch();
+  res.json(Object.assign(base, { rev: store.getRev(), epoch: store.getEpoch(), counts: await store.safeCounts(), java: { available: java.available, version: java.version, jar: java.jar } }));
 }));
 
-// ---------- accounts ----------
-const authLimit = limiter(10, 'auth'); // login / password attempts per client per minute
-const signupLimit = limiter(10, 'signup'); // account creations per client per minute
-const session = u => ({ token: auth.issueToken(u), expiresInDays: auth.TOKEN_DAYS, user: users.publicUser(u) });
-const isObj = b => b !== null && typeof b === 'object' && !Array.isArray(b);
-app.post('/api/auth/signup', signupLimit, wrap(async (req, res) => {
-  const b = isObj(req.body) ? req.body : {};
-  const p = auth.cleanProfile(b, false); const errors = p.errors.slice();
-  const ee = auth.checkEmail(b.email); if (ee) errors.push(ee);
-  const pe = auth.checkPassword(b.password); if (pe) errors.push(pe);
-  if (errors.length) return res.status(400).json({ error: errors[0], errors });
-  const email = users.normEmail(b.email);
-  if (await users.byEmail(email)) return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
-  const now = new Date().toISOString();
-  const u = Object.assign({ id: users.newId(), email, passwordHash: await auth.hashPassword(b.password), role: 'user', tokenVersion: 0, mustChangePassword: false, createdAt: now, updatedAt: now }, p.value);
-  if (!(await users.insert(u))) return res.status(409).json({ error: 'An account with this email already exists. Sign in instead.' });
-  console.log(`  new account ${u.id}`);
-  res.status(201).json(session(u));
-}));
-app.post('/api/auth/login', authLimit, wrap(async (req, res) => {
-  const b = isObj(req.body) ? req.body : {};
-  const email = typeof b.email === 'string' ? b.email : ''; const pw = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
-  const u = email.length <= 254 ? await users.byEmail(email) : null;
-  const good = await auth.verifyPassword(pw, u ? u.passwordHash : null); // runs scrypt even for unknown emails
-  if (!u || !good) return res.status(401).json({ error: 'Invalid email or password' });
-  res.json(session(u));
-}));
-app.get('/api/auth/me', (req, res) => {
-  if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
-  res.json({ user: users.publicUser(req.user) });
-});
+// ---------- signing in (signin.js) ----------
+app.post('/api/auth/otp/request', limiter(cfg.OTP.maxPerIpPerMinute, 'otp'), limiter(cfg.OTP.maxPerIpPerHour, 'otp-hour', 3600000), wrap(async (req, res) => res.json(await signin.requestCode(req.body))));
+app.post('/api/auth/otp/verify', limiter(60, 'otp-verify'), wrap(async (req, res) => res.json(await signin.verifyCode(req.body))));
+app.post('/api/auth/register', limiter(30, 'register'), wrap(async (req, res) => res.status(201).json(await signin.register(req.body))));
+app.post('/api/auth/logout', wrap(async (req, res) => { await sessions.end(req.sid); res.json({ ok: true }); }));
+app.get('/api/auth/me', (req, res) => res.json({ user: users.appView(req.user) }));
 app.patch('/api/auth/me', wrap(async (req, res) => {
-  if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
-  const p = auth.cleanProfile(req.body, true);
+  const p = cleanProfile(req.body, true);
   if (p.errors.length) return res.status(400).json({ error: p.errors[0], errors: p.errors });
-  res.json({ user: users.publicUser(await users.update(req.user.id, p.value)) });
+  res.json({ user: users.appView(await users.change(req.user.id, { set: p.value }, null, { status: 'active' })) });
 }));
-// change password: needs the current one (or the temporary one from an admin reset); signs out every other device
-app.post('/api/auth/password', authLimit, wrap(async (req, res) => {
-  if (!req.user) return res.status(401).json({ error: 'Please sign in', code: 'AUTH_REQUIRED' });
-  const b = isObj(req.body) ? req.body : {};
-  if (!(await auth.verifyPassword(typeof b.current === 'string' ? b.current.slice(0, 200) : '', req.user.passwordHash))) return res.status(400).json({ error: 'Current password is wrong' });
-  const pe = auth.checkPassword(b.next); if (pe) return res.status(400).json({ error: pe });
-  if (b.next === b.current) return res.status(400).json({ error: 'Choose a password different from the current one' });
-  const u = await users.update(req.user.id, { passwordHash: await auth.hashPassword(b.next), tokenVersion: (req.user.tokenVersion || 0) + 1, mustChangePassword: false });
-  res.json(session(u));
-}));
-// admin: list accounts, reset a password (returns a one-time temporary password the user must change at next sign-in)
-app.get('/api/admin/users', requireAdmin, wrap(async (req, res) => res.json((await users.all()).map(users.publicUser))));
-app.post('/api/admin/users/:id([A-Za-z0-9_-]{1,40})/reset-password', requireAdmin, wrap(async (req, res) => {
-  const u = await users.byId(req.params.id);
-  if (!u) return res.status(404).json({ error: 'No such user' });
-  const temp = auth.tempPassword();
-  const after = await users.update(u.id, { passwordHash: await auth.hashPassword(temp), tokenVersion: (u.tokenVersion || 0) + 1, mustChangePassword: true });
-  console.log(`  password reset for ${u.id} by ${req.user ? req.user.id : 'admin token'}`);
-  res.json({ ok: true, user: users.publicUser(after), temporaryPassword: temp });
-}));
-app.get('/api/rev', wrap(async (req, res) => res.json({ rev: store.getRev(), epoch: store.getEpoch(), counts: await safeCounts() })));
+// the e-mail and password sign-in of app versions before 2.0
+app.all(signin.RETIRED, (req, res) => res.status(410).json({ error: signin.RETIRED_MESSAGE, code: 'UPDATE_REQUIRED' }));
+
+app.get('/api/rev', wrap(async (req, res) => { await store.refreshEpoch(); res.json({ rev: store.getRev(), epoch: store.getEpoch(), counts: await store.safeCounts() }); }));
 app.get('/api/schema', (req, res) => res.sendFile(path.join(cfg.DATA_DIR, 'surveySchema.json')));
 
 // ---------- records ----------
@@ -276,11 +196,11 @@ async function ingest(kind, list) {
 }
 
 const KIND_RE = '(surveys|accidents|mentalSurveys|firingSurveys|firingReports)';
-app.get(`/api/:kind${KIND_RE}`, (req, res, next) => (PRIVATE.indexOf(req.params.kind) >= 0 ? requireAdmin(req, res, next) : next()),
-  wrap(async (req, res) => {
-    const list = await store.list(req.params.kind);
-    res.json(PRIVATE.indexOf(req.params.kind) >= 0 ? list : outbound(req.params.kind, list));
-  }));
+// mental-health responses go in, never out: there is no way to read them back, for anyone
+app.get(`/api/:kind${KIND_RE}`, wrap(async (req, res) => {
+  if (PRIVATE.indexOf(req.params.kind) >= 0) return res.status(403).json({ error: 'Mental-health responses are anonymous and are never shown. Only group statistics are available.' });
+  res.json(outbound(req.params.kind, await store.list(req.params.kind)));
+}));
 app.post(`/api/:kind${KIND_RE}`, writeLimit, wrap(async (req, res) => {
   const r = await ingest(req.params.kind, [req.body]);
   if (r.rejected.length) return res.status(400).json({ error: 'Validation failed', errors: r.rejected[0].errors });
@@ -332,6 +252,7 @@ app.post('/api/v2/sync', writeLimit, wrap(async (req, res) => {
     if (!Array.isArray(recs[kind])) return res.status(400).json({ error: kind + ' must be an array' });
     if (recs[kind].length > MAX_PER_KIND) return res.status(413).json({ error: `At most ${MAX_PER_KIND} ${kind} per request` });
   }
+  await store.refreshEpoch();
   const accepted = {}, rejected = [];
   for (const kind of store.KINDS) {
     if (!recs[kind]) continue;
@@ -346,79 +267,12 @@ app.post('/api/v2/sync', writeLimit, wrap(async (req, res) => {
   res.json({ ok: true, accepted, rejected: rejected.slice(0, 50), changes, cursor: page.cursor, hasMore: page.hasMore, reset, epoch: store.getEpoch(), rev: store.getRev() });
 }));
 
-// ---------- insights (Java engine) ----------
-// Mental-health results are computed only over complete batches of MENTAL_BATCH responses (oldest first), so the
-// published figures change only when several new responses have arrived: comparing the dashboard before and after
-// one person submits reveals nothing about that person's answers.
-const MENTAL_BATCH = 5;
-const publishedMental = () => store.writeTemp('mentalPublished', async () => {
-  const all = await store.list('mentalSurveys');
-  return all.slice(0, all.length - (all.length % MENTAL_BATCH));
-});
-function intDays(v) { const d = Number(v || 0); return [0, 30, 90].indexOf(d) >= 0 ? d : null; }
-const engineDown = (res, e) => { console.error('  ' + e.message); res.status(503).json({ error: 'Analytics engine unavailable', hint: 'The app will fall back to its on-device engine.' }); };
-app.get('/api/insights', wrap(async (req, res) => {
-  const rank = req.query.rank || 'all', command = req.query.command || 'all', days = intDays(req.query.days);
-  if (ROAD_RANKS.indexOf(rank) < 0 || ROAD_COMMANDS.indexOf(command) < 0 || days === null) return res.status(400).json({ error: 'Invalid filter' });
-  const rev = store.version();
-  const files = { surveys: await store.kindFile('surveys'), accidents: await store.kindFile('accidents') };
-  try {
-    const out = await runEngine({ module: 'road', rev, rank, command, days, files });
-    res.json(Object.assign({ rev: store.getRev() }, out));
-  } catch (e) { engineDown(res, e); }
-}));
-app.get('/api/insights/:module(mental|firing)', wrap(async (req, res) => {
-  const m = req.params.module, M = MODULES[m];
-  if (!M) return res.status(404).json({ error: 'Not found' });
-  const group = typeof req.query.group === 'string' ? req.query.group : 'all', days = intDays(req.query.days);
-  if (groupOptions[m].indexOf(group) < 0 || days === null) return res.status(400).json({ error: 'Invalid filter' });
-  // mental health: no filtered views (comparing them could isolate a person), and results are published in batches
-  if (m === 'mental' && (group !== 'all' || days !== 0)) return res.status(400).json({ error: 'Mental-health results are not available by group or period (privacy)' });
-  const rev = store.version();
-  const received = m === 'mental' ? ((await safeCounts()).mentalSurveys || 0) : null;
-  const surveys = m === 'mental' ? await publishedMental() : await store.kindFile(M.surveys);
-  const reports = M.reports ? await store.kindFile(M.reports) : null;
-  try {
-    const out = await runEngine({ module: m, rev, group, days, files: { schema: M.schema, surveys, reports } });
-    if (m === 'mental') {
-      // group results only: drop each respondent's index score, which phones never need
-      if (out.survey && Array.isArray(out.survey.indices)) out.survey.indices.forEach(ix => { delete ix.values; });
-      // lets the app explain why the figures move only every MENTAL_BATCH responses (a counter, never content)
-      out.publishBatch = MENTAL_BATCH;
-      out.received = Math.max(received, (out.survey && out.survey.n) || 0);
-    }
-    res.json(Object.assign({ rev: store.getRev() }, out));
-  } catch (e) { engineDown(res, e); }
-}));
+// ---------- insights (Java engine, insights.js) ----------
+app.get('/api/insights', wrap(async (req, res) => res.json(await insights.road(req.query))));
+app.get('/api/insights/:module(mental|firing)', wrap(async (req, res) => res.json(await insights.generic(req.params.module, req.query))));
 
-// ---------- CSV export (formula-injection safe) ----------
-function csvCell(v) {
-  if (v === null || v === undefined) return '';
-  let s = Array.isArray(v) ? v.join('; ') : (typeof v === 'object' ? JSON.stringify(v) : String(v));
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheets from executing formulas
-  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-}
-function toCsv(rows) {
-  const keys = []; rows.forEach(r => Object.keys(r).forEach(k => { if (keys.indexOf(k) < 0 && k !== 'photo' && k !== 'serviceId') keys.push(k); }));
-  return [keys.map(csvCell).join(',')].concat(rows.map(r => keys.map(k => csvCell(r[k])).join(','))).join('\n');
-}
-app.get(`/api/export/:kind${KIND_RE}.csv`, (req, res, next) => (PRIVATE.indexOf(req.params.kind) >= 0 ? requireAdmin(req, res, next) : next()), wrap(async (req, res) => {
-  const rows = await store.list(req.params.kind);
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', `attachment; filename="${req.params.kind}.csv"`);
-  res.send(toCsv(rows));
-}));
-
-app.use((req, res) => res.status(404).json({ error: 'Not found' }));
-// JSON errors only: never leak stack traces (e.g. malformed JSON bodies, payload too large).
-// A database that cannot be reached gives 503, so phones keep their records and retry later.
-app.use((err, req, res, next) => { // eslint-disable-line no-unused-vars
-  const dbDown = err && /^Mongo/.test(err.name || '') && !err.writeErrors;
-  if (dbDown || (err && err.status === undefined && err.statusCode === undefined)) console.error('  ' + (err && err.name) + ': ' + (err && err.message ? err.message : err));
-  if (dbDown) { db.noteFailure(); return res.status(503).json({ error: 'Database unavailable, try again later' }); }
-  const status = err.status || err.statusCode || 500;
-  res.status(status >= 400 && status < 600 ? status : 500).json({ error: status === 413 ? 'Payload too large' : status === 400 ? 'Malformed request' : 'Server error' });
-});
+app.use(notFound);
+app.use(errorHandler);
 
 // ---------- start / developer reset ----------
 function deletePhotos() {
@@ -428,7 +282,21 @@ function deletePhotos() {
   return n;
 }
 
+// what the person starting the server should know about the two sign-ins
+function signinNotes(sup) {
+  const L = [], o = otp.status();
+  if (o.testMode) L.push(`!! TEST MODE (NODE_ENV=${cfg.NODE_ENV}): every one-time password is the fixed test code and no SMS is sent.`, '!! Never use these settings for real data.');
+  else L.push(o.ready ? 'One-time passwords: sent through the SMSC' : 'One-time passwords: the SMSC is NOT SET UP (SMSC_ENDPOINT, SMSC_API_KEY): nobody can sign in yet');
+  if (!o.testMode && /^http:/i.test(cfg.SMSC.endpoint)) L.push('   SMSC_ENDPOINT uses http://: codes travel unencrypted to the SMSC. Use https:// if the SMSC offers it.');
+  const n = mobiles.mask(cfg.SUPREME_ADMIN_MOBILE);
+  if (sup.state === 'unset') L.push('Admin portal: no Supreme Admin. Set SUPREME_ADMIN_MOBILE_NUMBER and restart.');
+  else if (sup.state === 'mismatch') L.push(`Admin portal: SUPREME_ADMIN_MOBILE_NUMBER (${n}) is not the number of the present Supreme Admin, who can no longer sign in.`, '   Run "npm run supreme-admin -- --transfer" to move the role to the new number.');
+  else L.push(`Admin portal: Supreme Admin ${n}${sup.admin && sup.admin.passwordHash ? '' : ' has no password yet: run "npm run supreme-admin"'}`);
+  return L;
+}
+
 async function main() {
+  cfg.check();
   await db.connect();
   await store.init();
   if (process.argv.includes('--reset-only')) {
@@ -438,36 +306,42 @@ async function main() {
     await db.close();
     process.exit(0);
   }
-  await auth.init();
+  await migrate.assertCurrent();
+  await secrets.init();
+  const moved = await audit.recover(); // log entries of changes made just before the server stopped last time
+  if (moved) console.log(`  activity log: ${moved} waiting entr${moved === 1 ? 'y' : 'ies'} written`);
+  const sup = await admins.ensureSupreme();
   fs.mkdirSync(UPLOADS, { recursive: true });
-  // a reset run from another process changes the epoch; check for it every few seconds
-  setInterval(() => store.refreshEpoch().then(ch => { if (ch) console.log('  data was reset by another process: new epoch ' + store.getEpoch()); }).catch(() => {}), 5000).unref();
 
-  const server = app.listen(PORT, '0.0.0.0', async () => {
-    const ips = []; Object.values(os.networkInterfaces()).forEach(l => (l || []).forEach(i => { if (i.family === 'IPv4' && !i.internal) ips.push(i.address); }));
-    const [java, c, u] = await Promise.all([checkJava(), safeCounts(), users.count().catch(() => ({ n: '?', admins: 0 }))]);
-    console.log('\n  IAF Safety API running');
-    if (fs.existsSync('/.dockerenv')) {
-      // inside a container its own addresses are not reachable from phones: point at the host instead
-      console.log('  In Docker:        phones use http://<this server\'s IP address>:<PORT from .env, default 4000>');
-      console.log('  Check:            http://<server IP>:<PORT>/api/health');
-    } else {
-      console.log(`  Local:            http://localhost:${PORT}/api/health`);
-      console.log(`  Android emulator: http://10.0.2.2:${PORT}`);
-      ips.forEach(ip => console.log(`  Phone on Wi-Fi:   http://${ip}:${PORT}`));
-    }
-    console.log(`  Database: ${cfg.MONGODB_DB} · seq ${store.getRev()} · epoch ${store.getEpoch()}`);
-    console.log(`  Data: road ${c.surveys} surveys / ${c.accidents} accidents · mental ${c.mentalSurveys} surveys · firing ${c.firingSurveys} surveys / ${c.firingReports} reports`);
-    console.log(`  Java: ${java.available ? java.version : 'NOT FOUND'} · JAR ${java.jar ? 'ready' : 'not built yet: run analytics-java\\build.ps1'}`);
-    console.log(`  Accounts: ${u.n} (${u.admins} admin${u.admins === 1 ? '' : 's'})${u.admins ? '' : ' · create an admin: npm run make-admin -- <email>'} · token secret from ${auth.secretSource()}`);
-    console.log(`  API key: ${API_KEY ? 'required' : 'not set'} · Legacy ADMIN_TOKEN: ${ADMIN_TOKEN ? 'enabled' : 'disabled'}\n`);
-  });
+  const listen = (a, port, host) => new Promise((ok, no) => { const srv = a.listen(port, host, () => ok(srv)); srv.on('error', no); });
+  const servers = [await listen(require('./adminApi').app, cfg.ADMIN_API_PORT, cfg.ADMIN_API_HOST), await listen(app, PORT, '0.0.0.0')];
+  const ips = []; Object.values(os.networkInterfaces()).forEach(l => (l || []).forEach(i => { if (i.family === 'IPv4' && !i.internal) ips.push(i.address); }));
+  const [java, c, u, ad] = await Promise.all([checkJava(), store.safeCounts(), users.counts(), admins.counts()]);
+  console.log(`\n  Vayu Kavach API ${cfg.VERSION} running`);
+  if (fs.existsSync('/.dockerenv')) {
+    // inside a container its own addresses are not reachable from phones: point at the host instead
+    console.log('  In Docker:        phones use http://<this server\'s IP address>:<PORT from .env, default 4000>');
+    console.log('  Check:            http://<server IP>:<PORT>/api/health');
+  } else {
+    console.log(`  Local:            http://localhost:${PORT}/api/health`);
+    console.log(`  Android emulator: http://10.0.2.2:${PORT}`);
+    ips.forEach(ip => console.log(`  Phone on Wi-Fi:   http://${ip}:${PORT}`));
+    console.log(`  Admin API:        http://${cfg.ADMIN_API_HOST}:${cfg.ADMIN_API_PORT}/api/admin (for the vayuKavachAdmin portal)`);
+  }
+  console.log(`  Database: ${cfg.MONGODB_DB} · seq ${store.getRev()} · epoch ${store.getEpoch()}`);
+  console.log(`  Data: road ${c.surveys} surveys / ${c.accidents} accidents · mental ${c.mentalSurveys} surveys · firing ${c.firingSurveys} surveys / ${c.firingReports} reports`);
+  console.log(`  Java: ${java.available ? java.version : 'NOT FOUND'} · JAR ${java.jar ? 'ready' : 'not built yet: run analytics-java\\build.ps1'}`);
+  console.log(`  Accounts: ${u.active} active, ${u.inactive} deactivated${u.withoutMobile ? `, ${u.withoutMobile} without a mobile number` : ''} · ${ad.total} administrator${ad.total === 1 ? '' : 's'}`);
+  console.log(`  Sessions: ${Math.round(cfg.SESSION_SECONDS / 60)} min · keys from ${secrets.source()} · access key ${API_KEY ? 'required' : 'not set'}`);
+  signinNotes(sup).forEach(l => console.log('  ' + l));
+  console.log('');
+
   // docker stop / Ctrl+C: stop taking requests, let queued writes finish, then close the database
   let stopping = false;
   const stop = sig => {
     if (stopping) return; stopping = true;
     console.log(`  ${sig}: shutting down`);
-    server.close();
+    servers.forEach(s => s.close());
     setTimeout(() => process.exit(0), 8000).unref();
     store.drain().then(() => db.close()).finally(() => process.exit(0));
   };

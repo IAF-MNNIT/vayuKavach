@@ -11,6 +11,9 @@
 // that sees a new epoch (or a server seq below its own cursor) throws its shared data away and syncs from 0.
 //
 // Run ONE server process per database: the queue is what keeps seq ordered.
+//
+// Mental-health responses are stored with their date only. Since version 2 the server knows who is signed in at
+// any moment (sessions.js), so an exact time of arrival would be a clue to who sent an anonymous response.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -40,12 +43,19 @@ async function init() {
   return { seq: committed, counter: c.value, epoch };
 }
 // A developer reset run from another process (e.g. `docker compose exec api npm run reset-data`) changes the
-// epoch in the database; the running server picks it up here. Returns true when it changed.
+// epoch in the database; the running server notices when a phone next asks for anything that depends on it
+// (at most one look every EPOCH_CHECK_MS, and none at all while nobody asks).
+const EPOCH_CHECK_MS = 5000;
+let epochCheckedAt = 0;
 async function refreshEpoch() {
-  const e = await meta().findOne({ _id: 'epoch' });
-  if (e && e.value && e.value !== epoch) { epoch = e.value; countsCache = null; return true; }
-  return false;
+  if (Date.now() - epochCheckedAt < EPOCH_CHECK_MS || db.recentlyFailed(15000)) return;
+  epochCheckedAt = Date.now();
+  let e;
+  try { e = await meta().findOne({ _id: 'epoch' }); } catch (x) { db.noteFailure(); return; }
+  if (e && e.value && e.value !== epoch) { epoch = e.value; countsCache = null; console.log('  data was reset by another process: new epoch ' + epoch); }
 }
+
+const dayOf = ms => new Date(Math.floor(ms / 86400000) * 86400000); // midnight UTC
 
 // ---------- the write queue ----------
 let tail = Promise.resolve();
@@ -70,11 +80,12 @@ function insertNew(kind, list, beforeInsert, onFail) {
     if (!fresh.length) return { added: [], known };
     const n = fresh.length;
     const c = await meta().findOneAndUpdate({ _id: 'seq' }, { $inc: { value: n } }, { upsert: true, returnDocument: 'after' });
-    const first = c.value - n + 1, now = new Date();
+    const first = c.value - n + 1, anonymous = PRIVATE.indexOf(kind) >= 0, now = anonymous ? dayOf(Date.now()) : new Date();
     const docs = [];
     try {
       fresh.forEach((r, i) => {
-        const data = beforeInsert ? beforeInsert(r) : r;
+        let data = beforeInsert ? beforeInsert(r) : r;
+        if (anonymous && typeof data.timestamp === 'string') data = Object.assign({}, data, { timestamp: dayOf(Date.parse(data.timestamp)).toISOString() });
         docs.push({ _id: kind + ':' + data.id, kind, id: data.id, seq: first + i, data, createdAt: now });
       });
     } catch (e) {
@@ -112,7 +123,7 @@ async function list(kind) {
   const docs = await records().find({ kind, seq: { $lte: committed } }, { projection: { data: 1 } }).sort({ seq: 1 }).toArray();
   return docs.map(d => d.data);
 }
-// counts per kind; cached until the next write or epoch change, because every phone asks every 10 s
+// counts per kind; cached until the next write or epoch change, because every phone asks for them
 let countsCache = null; // { key, value }
 async function counts() {
   const key = epoch + ':' + committed;
@@ -123,7 +134,26 @@ async function counts() {
   countsCache = { key, value: c };
   return c;
 }
-const lastCounts = () => (countsCache ? countsCache.value : null);
+// for screens that only inform: the last known counts while the database is down
+async function safeCounts() {
+  try { return await counts(); } catch (e) { return countsCache ? countsCache.value : {}; }
+}
+// Records of a shared kind, newest first, for the admin portal: one page, or one after the other for an export.
+// Mental-health responses have no such view.
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function filterFor(kind, { search, fields, from, to, timeField }) {
+  if (SHARED.indexOf(kind) < 0) throw new Error('not a shared kind: ' + kind);
+  const q = { kind, seq: { $lte: committed } };
+  if (from || to) q['data.' + timeField] = Object.assign({}, from ? { $gte: from } : {}, to ? { $lt: to } : {});
+  if (search) q.$or = fields.map(f => ({ ['data.' + f]: { $regex: esc(search), $options: 'i' } }));
+  return q;
+}
+async function page(kind, f) {
+  const q = filterFor(kind, f);
+  const [total, docs] = await Promise.all([records().countDocuments(q), records().find(q, { projection: { data: 1 } }).sort({ seq: -1 }).skip((f.page - 1) * f.pageSize).limit(f.pageSize).toArray()]);
+  return { total, items: docs.map(d => d.data) };
+}
+async function* each(kind, f) { for await (const d of records().find(filterFor(kind, f), { projection: { data: 1 } }).sort({ seq: -1 })) yield d.data; }
 // shared records with cursor < seq <= committed, oldest first, at most `limit`
 async function changesSince(cursor, limit) {
   const upTo = committed;
@@ -186,6 +216,6 @@ async function resetAll() {
 }
 
 module.exports = {
-  KINDS, SHARED, PRIVATE, init, refreshEpoch, insertNew, list, counts, lastCounts, changesSince, writeTemp, kindFile, resetAll,
+  KINDS, SHARED, PRIVATE, init, refreshEpoch, insertNew, list, page, each, counts, safeCounts, changesSince, writeTemp, kindFile, resetAll,
   getRev: () => committed, getEpoch: () => epoch, version: () => epoch + ':' + committed, drain: () => tail,
 };
