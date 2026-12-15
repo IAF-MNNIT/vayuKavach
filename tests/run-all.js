@@ -1,6 +1,7 @@
 // Runs every test suite. usage: node tests/run-all.js [name ...]     e.g. node tests/run-all.js sync-v2 parity
 // Needs a MongoDB in which test databases may be created and dropped (TEST_MONGODB_URI, see _server.js), Java 17 and the
-// built statistics engine. The suites marked "live" test a running server: each gets a fresh one of its own here.
+// built statistics engine; the portal suite also needs the built portal and Chrome or Edge. The suites marked "live" test
+// a running server: each gets a fresh one of its own here.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +9,7 @@ const { start, client, suite, ok } = require('./_server');
 
 const SUITES = [
   // [file, arguments, live]
-  ['permissions.test.js'], ['auth-otp.test.js'], ['smsc.test.js'], ['admin-portal.test.js'], ['migrations.test.js'],
+  ['permissions.test.js'], ['auth-otp.test.js'], ['smsc.test.js'], ['admin-portal.test.js'], ['portal.test.mjs'], ['migrations.test.js'],
   ['app-auth.test.mjs'], ['validator-fuzz.test.mjs'], ['plain-text.test.mjs'], ['parity.test.js', ['60']],
   ['api-security.test.js', ['test-key', '--ratelimit'], true], ['sync-v2.test.js', ['test-key'], true], ['app-sync.test.mjs', ['test-key'], true], ['http-abuse.test.js', ['test-key'], true],
 ];

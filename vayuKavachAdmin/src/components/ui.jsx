@@ -1,5 +1,5 @@
 // The building blocks of every page, in the colours and shapes of the Vayu Kavach app (styles.css).
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { Link } from '../lib/router.jsx';
 import { num } from '../lib/format.js';
@@ -187,7 +187,13 @@ export function Pager({ page, pageSize, total, onPage, what }) {
 // ---------- dialogs ----------
 export function Modal({ title, children, onClose, busy, wide, closeOutside }) {
   const ref = useRef(null), id = useId();
-  useEffect(() => { const d = ref.current; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  // A layout effect, so that the dialog is closed while it is still on the page: only then does the browser put the
+  // keyboard back on the button that opened it.
+  useLayoutEffect(() => {
+    const d = ref.current; if (!d.open) d.showModal();
+    const field = d.querySelector(':is(input, select, textarea):not(:disabled, [hidden])'); if (field) field.focus();
+    return () => d.close();
+  }, []);
   return (
     <dialog ref={ref} className={`modal ${wide ? 'is-wide' : ''}`} aria-labelledby={id}
       onCancel={e => { e.preventDefault(); if (!busy) onClose(); }} onMouseDown={e => { if (closeOutside && e.target === ref.current) onClose(); }}>
