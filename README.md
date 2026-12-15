@@ -85,7 +85,7 @@ This starts a **test server**: every one-time password is `123456`. Without `-Te
 | Delete all records and photos (development) | `docker compose exec api npm run reset-data` (accounts stay; phones download again) |
 | Import data of the old JSON-file server | `docker compose stop api`, then `docker compose run --rm -v ./backend-node/data:/import:ro api npm run import-json -- /import`, then `docker compose start api` |
 | Back up, restore | `scripts\backup.ps1` · `scripts\restore.ps1 backups\<date-time>` (`.sh` on Linux) |
-| Offline bundle for IAF | `powershell -ExecutionPolicy Bypass -File scripts\make-bundle.ps1` → `dist\vayu-kavach-<version>.zip` |
+| Offline bundle for IAF | `powershell -ExecutionPolicy Bypass -File scripts\make-bundle.ps1` → `dist\vayu-kavach-<version>.zip` (on Linux `sh scripts/make-bundle.sh`). Only with `-Testing` (`--testing`) can it be switched to test mode |
 | Stop | `docker compose down` (**never** `down -v`: it deletes all data) |
 
 ## Running without Docker

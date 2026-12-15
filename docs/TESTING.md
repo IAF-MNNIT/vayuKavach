@@ -105,8 +105,11 @@ Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 15 December 2026:
 | `sync-v2` | 34 | 0 |
 | `app-sync` | 242 | 0 |
 | `http-abuse` | 177 | 0 |
-| `docker`, on Linux and on Windows | 82 each | 0 |
+| `docker`, on Linux | 84 | 0 |
+| `docker`, on Windows | 83 | 0 |
 
-The release version of the app was checked by hand on an Android 17 emulator. Docker was tested with Docker Engine on Ubuntu, without root rights; on Windows the PowerShell scripts controlled this same engine.
+The release version of the app was checked by hand on an Android 17 emulator. Docker was tested with Docker Engine 29.10 and Compose 5.8 on Ubuntu, without root rights; on Windows the PowerShell scripts controlled this same engine.
+
+The offline bundle was built with both scripts (`make-bundle.sh` and `make-bundle.ps1`) and installed on an empty engine by the steps in `INSTALL.md`: signing in with random codes sent through a simulated SMSC, HTTPS, backup and restore. The same was done with the oldest supported versions, Docker Engine 24.0.9 and Compose 2.24.0.
 
 **Not tested:** sending real SMS, because the interface of the IAF SMSC is not known yet, and Docker Desktop itself.
