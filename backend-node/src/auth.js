@@ -38,8 +38,8 @@ function checkPassword(pw, about = []) {
   if (about.some(w => typeof w === 'string' && w.trim().length >= 4 && low.includes(w.trim().toLowerCase()))) return 'The password must not contain the name or the mobile number';
   return null;
 }
-// a readable one-time password (no 0/O, 1/l/I), used by the server command that provisions the Supreme Admin
-function oneTimePassword() {
+// a readable temporary password (no 0/O, 1/l/I), used by the server command that provisions the Supreme Admin
+function temporaryPassword() {
   const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
   for (;;) {
     let s = ''; for (let i = 0; i < 16; i++) s += A[crypto.randomInt(A.length)];
@@ -76,4 +76,4 @@ function bearer(req) {
   return /^Bearer [A-Za-z0-9_.-]+$/.test(h) ? h.slice(7) : '';
 }
 
-module.exports = { MIN_PASSWORD, hashPassword, verifyPassword, checkPassword, oneTimePassword, issueToken, readToken, bearer };
+module.exports = { MIN_PASSWORD, hashPassword, verifyPassword, checkPassword, temporaryPassword, issueToken, readToken, bearer };

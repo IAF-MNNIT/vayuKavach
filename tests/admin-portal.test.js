@@ -378,7 +378,7 @@ suite('Admin portal tests', async () => {
   await sleep(1100); r = await new Portal(S).code(SUPREME); ok(r.status === 403 && r.json.code === 'SUPREME_MISMATCH', 'and cannot sign in', r.text);
   { const x = S.run('supremeAdmin.js'); ok(x.code === 1 && /--transfer/.test(x.out) && !/One-time password/.test(x.out), 'the role does not move by itself', x.out); }
   {
-    const x = S.run('supremeAdmin.js', ['--transfer']), m = /One-time password:\s+(\S+)/.exec(x.out); ok(x.code === 0 && m, 'the server command moves it', x.out);
+    const x = S.run('supremeAdmin.js', ['--transfer']), m = /Temporary password:\s+(\S+)/.exec(x.out); ok(x.code === 0 && m, 'the server command moves it', x.out);
     const B = new Portal(S); r = await B.signIn(next, m[1], 'Harvest-Moon-77'); ok(r.status === 200 && r.json.stage === 'full' && r.json.admin.role === 'supreme', 'to the new number', r.text);
     ok(await db('admins').countDocuments({ role: 'supreme' }) === 1, 'there is still only one');
     r = await B.get('/audit/verify'); ok(r.json.ok === true, 'entries written by the command fit into the chain', r.text); ok(await log.countDocuments({ action: 'supreme.transfer' }) === 1, 'and the move is in the log');

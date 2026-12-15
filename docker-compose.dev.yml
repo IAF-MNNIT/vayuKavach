@@ -2,7 +2,7 @@
 # with "npm start" and MongoDB Compass can browse the data.
 #   docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d mongo
 # then in backend-node/.env:  MONGO_HOST=127.0.0.1  MONGO_USER=vayu_app  MONGO_PASSWORD=<MONGO_APP_PASSWORD>
-# (and no MONGODB_URI line, which would take precedence).
+# (and no MONGODB_URI line, which would take precedence). Run "npm run migrate" there before "npm start".
 services:
   mongo:
     ports:

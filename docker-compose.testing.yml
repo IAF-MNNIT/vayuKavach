@@ -1,0 +1,20 @@
+# TESTING ONLY, never for a server with real data: every one-time password is OTP_TEST_VALUE (123456) and no SMS is
+# sent, so anybody who knows a registered mobile number can sign in with it in the app.
+#
+# Switch it on with   scripts/generate-env.sh --testing   or   scripts\generate-env.ps1 -Testing
+# (that names this file in COMPOSE_FILE in .env), then "docker compose up -d". To go back, delete the two COMPOSE_ lines
+# from .env and run "docker compose up -d" again.
+#
+# The server accepts a fixed code only if all three settings below agree. "docker compose logs api" then says TEST MODE,
+# and the sign-in screens of the app and of the portal say "Test server". Without this file NODE_ENV is "production",
+# and a leftover OTP_PROVIDER=fixed or OTP_FIXED_TEST_MODE=true stops the server from starting.
+x-testing: &testing
+  environment:
+    NODE_ENV: development
+    OTP_PROVIDER: fixed
+    OTP_FIXED_TEST_MODE: "true"
+    OTP_TEST_VALUE: ${OTP_TEST_VALUE:-123456}
+
+services:
+  migrate: *testing
+  api: *testing

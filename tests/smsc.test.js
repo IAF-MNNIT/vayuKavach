@@ -46,7 +46,7 @@ suite('SMSC tests', async () => {
 
   section('the admin portal uses the same way');
   const codeFor = async (p, mobile) => { const q = await p.post('/auth/otp/request', { mobile }); for (let i = 0; i < 20 && !(box.length && box[box.length - 1].body.reference === q.json.challengeId); i++) await sleep(50); return { q, msg: box[box.length - 1] }; };
-  const one = /One-time password:\s+(\S+)/.exec(S.run('supremeAdmin.js').out)[1];
+  const one = /Temporary password:\s+(\S+)/.exec(S.run('supremeAdmin.js').out)[1];
   const A = new Portal(S); let x = await codeFor(A, SUPREME);
   ok(x.msg.body.to === '+91' + SUPREME && /admin portal/.test(x.msg.body.message), 'an SMS that names the portal', x.msg.body);
   r = await A.post('/auth/otp/verify', { mobile: SUPREME, challengeId: x.q.json.challengeId, code: codeIn(x.msg) }); ok(r.status === 200 && r.json.stage === 'password', 'the code is accepted', r.text);

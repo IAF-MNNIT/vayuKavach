@@ -96,7 +96,7 @@ class Portal {
 }
 // the Supreme Admin of a test server, signed in with a password of their own
 async function supreme(srv, password = 'Monsoon-River-42') {
-  const out = srv.run('supremeAdmin.js').out, m = /One-time password:\s+(\S+)/.exec(out);
+  const out = srv.run('supremeAdmin.js').out, m = /Temporary password:\s+(\S+)/.exec(out);
   if (!m) throw new Error('no one-time password: ' + out);
   const p = new Portal(srv), r = await p.signIn(SUPREME, m[1], password);
   if (r.status !== 200 || r.json.stage !== 'full') throw new Error('Supreme Admin sign-in failed: ' + r.text);

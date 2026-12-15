@@ -1,11 +1,11 @@
 // Server command for the Supreme Admin of the admin portal. Needs access to the server itself, on purpose.
 //   npm run supreme-admin                  set up the Supreme Admin (SUPREME_ADMIN_MOBILE_NUMBER) if needed and
-//                                          issue a one-time password: for the first sign-in, or when it was forgotten
+//                                          issue a temporary password: for the first sign-in, or when it was forgotten
 //   npm run supreme-admin -- --transfer    after SUPREME_ADMIN_MOBILE_NUMBER was changed: take the role from the
 //                                          former number first
 // Docker: docker compose exec api npm run supreme-admin
 // The password is shown once, stored only as a hash, and must be changed at the first sign-in. Signing in also needs
-// a one-time password sent to the number.
+// the code sent to the mobile number.
 const cfg = require('./config');
 const db = require('./db');
 const secrets = require('./secrets');
@@ -30,8 +30,8 @@ const admins = require('./admin/admins');
     s = await admins.ensureSupreme();
   }
   const r = await admins.issueSupremePassword();
-  console.log(`\n  Supreme Admin:      ${r.user.name} (${r.user.mobile})`);
-  console.log(`  One-time password:  ${r.password}`);
+  console.log(`\n  Supreme Admin:       ${r.user.name} (${r.user.mobile})`);
+  console.log(`  Temporary password:  ${r.password}`);
   console.log('\n  It is shown only now. Sign in to the vayuKavachAdmin portal with the mobile number, the SMS code and');
   console.log('  this password; the portal then asks for a password of your own.\n');
   await db.close();

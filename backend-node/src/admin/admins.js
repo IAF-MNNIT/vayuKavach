@@ -177,7 +177,7 @@ const signedIn = async admin => remember(await col().findOneAndUpdate({ id: admi
 // ---------- the Supreme Admin ----------
 // Called at every start. The number comes from the server settings only; nothing a client sends can create or
 // change the Supreme Admin. The account starts without a password: `npm run supreme-admin` on the server issues a
-// one-time password.
+// temporary one.
 const supreme = async () => remember(await col().findOne({ role: P.SUPREME }));
 const isConfigured = user => !!user && !!cfg.SUPREME_ADMIN_MOBILE && user.mobile === cfg.SUPREME_ADMIN_MOBILE;
 const ensureSupreme = () => exclusive(async () => {
@@ -198,11 +198,11 @@ const ensureSupreme = () => exclusive(async () => {
   await sessions.endAllOfAdmin(id);
   return { state: 'created', admin, user };
 });
-// server command only (src/supremeAdmin.js): a new one-time password for the Supreme Admin
+// server command only (src/supremeAdmin.js): a new temporary password for the Supreme Admin
 async function issueSupremePassword() {
   const admin = await supreme(), user = admin ? await users.fresh(admin.userId) : null;
   if (!admin || !isConfigured(user)) throw new Error('There is no Supreme Admin with the configured number');
-  const password = auth.oneTimePassword();
+  const password = auth.temporaryPassword();
   await audit.change('admins', { id: admin.id, role: P.SUPREME }, { $set: { status: 'active', passwordHash: await auth.hashPassword(password), mustChangePassword: true, passwordChangedAt: now(), failedLogins: 0, lockedUntil: null, updatedAt: now() } }, audit.entry({ actor: audit.SYSTEM }, 'supreme.password', target(admin, user)));
   await sessions.endAllOfAdmin(admin.id);
   return { admin, user, password };
