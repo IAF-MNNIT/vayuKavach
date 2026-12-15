@@ -6,19 +6,22 @@ const insights = require('../insights');
 const SCHEMAS = Object.fromEntries(Object.entries(insights.SCHEMA_FILES).map(([m, f]) => [m, JSON.parse(fs.readFileSync(f, 'utf8'))]));
 const TITLES = { road: 'Road Safety', mental: 'Mental Health', firing: 'Inadvertent Firing' };
 
-// Statistics are about groups. What the engine repeats from single records (the latest reports, quoted comments, one
-// score per person) is left out: those belong to the record pages, which have their own permission.
+// Statistics are about groups. What the engine repeats from single records (the latest reports, quoted comments, the
+// words used in them, one score per person) is left out: those belong to the record pages, which have their own
+// permission.
 async function result(module, query) {
   const out = structuredClone(await insights.forModule(module, query));
   const s = out.survey, reports = out.accident || out.incident;
   if (s && s.riskIndex) delete s.riskIndex.values;
+  if (s && s.q6) delete s.q6.indexValues;
+  if (s && s.q17) delete s.q17.indexValues;
   if (s && Array.isArray(s.indices)) s.indices.forEach(ix => { delete ix.values; });
   if (s && s.q18) delete s.q18.otherTexts;
   if (s && s.q19) delete s.q19.otherTexts;
   const quotes = t => (t || []).forEach(x => { delete x.examples; });
-  if (s && s.q20) quotes(s.q20.themes);
+  if (s && s.q20) { delete s.q20.samples; delete s.q20.terms; quotes(s.q20.themes); }
   if (s && s.text) Object.values(s.text).forEach(t => quotes(t.themes));
-  if (reports) { delete reports.recent; quotes(reports.themes); (reports.hotspots || []).forEach(h => { delete h.ids; }); }
+  if (reports) { delete reports.recent; delete reports.terms; quotes(reports.themes); (reports.hotspots || []).forEach(h => { delete h.ids; }); }
   return out;
 }
 
@@ -26,7 +29,7 @@ async function result(module, query) {
 const T = (label, type = 'text', width) => ({ label, type, width });
 const SHARE = [T('Count', 'int'), T('Share %', 'pct'), T('95% CI from %', 'pct'), T('95% CI to %', 'pct')];
 const share = i => [i.count, i.pct, i.ciLo, i.ciHi];
-const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']; // the engine's order
 const questionText = (schema, id) => { for (const s of schema.sections) for (const q of s.questions) if (q.id === id) return q.text; return id; };
 const scaleOf = (schema, q) => ((schema.scales[q.scale] || {}).points || []).map(p => p.label);
 const has = o => !!o && !!o.n;

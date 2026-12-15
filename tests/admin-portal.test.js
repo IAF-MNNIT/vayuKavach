@@ -246,9 +246,9 @@ suite('Admin portal tests', async () => {
   const times = (k, m, e) => Array.from({ length: k }, (_, i) => m(e ? e(i) : {}));
   r = await A.get('/stats/mental'); ok(r.status === 200 && r.json.survey.n === 0 && r.json.received === 0, 'statistics without any data', r.text.slice(0, 200));
   r = await push({
-    surveys: times(12, MAKERS.surveys, i => (i ? {} : { q20: '@SUM(1+1)*cmd|calc' })),
+    surveys: times(12, MAKERS.surveys, i => ({ q20: i ? `QUOTED-TEXT people ride fast without a helmet ${i}` : '@SUM(1+1)*cmd|calc' })),
     accidents: times(6, MAKERS.accidents).concat(MAKERS.accidents({ photo: photo(), location: 'North Gate <b>', anonymous: false, witnessName: 'Sgt Rao', serviceId: 'SECRET-9' })),
-    firingSurveys: times(7, MAKERS.firingSurveys),
+    firingSurveys: times(7, MAKERS.firingSurveys, i => ({ comments: `QUOTED-TEXT the safety catch is loose ${i}` })),
     firingReports: [MAKERS.firingReports({ description: '=HYPERLINK("http://evil.example","click") and more text', place: '+cmd|calc', photo: photo() })],
     mentalSurveys: times(4, MAKERS.mentalSurveys, () => ({ comments: 'PRIVATE-MIND-TEXT' })),
   });
@@ -272,7 +272,14 @@ suite('Admin portal tests', async () => {
   r = await reader.get('/records/accidents?from=2035-01-01T00:00:00.000Z'); ok(r.json.total === 0, 'and limited to a period', r.json.total);
   r = await reader.get('/records/accidents?from=yesterday'); ok(r.status === 400, 'by real dates only', r.text);
   r = await reader.get('/stats/road'); ok(r.status === 200 && r.json.engine === 'java' && r.json.survey.n === 12 && r.json.accident.n === 7, 'statistics come from the Java engine', r.text.slice(0, 200));
-  { const x = /SRV-|ACC-|@SUM|Sgt Rao|"recent"|"examples"/.exec(r.text); ok(!x, 'and contain nothing of single records', x && x[0]); }
+  { const x = /SRV-|ACC-|@SUM|QUOTED-TEXT|Sgt Rao|"recent"|"examples"|"samples"|"terms"/.exec(r.text); ok(!x, 'and contain nothing of single records', x && r.text.slice(x.index - 60, x.index + 60)); }
+  { // a list with one number per respondent would be a single person's score, whatever it is called
+    const perPerson = (x, n, at) => (Array.isArray(x) ? (x.length === n && x.every(v => typeof v === 'number') ? [at] : x.flatMap((v, i) => perPerson(v, n, at + '.' + i))) : x && typeof x === 'object' ? Object.entries(x).flatMap(([k, v]) => perPerson(v, n, at + '.' + k)) : []);
+    const road = perPerson(r.json.survey, 12, 'road'), f = await reader.get('/stats/firing'), firing = perPerson(f.json.survey, 7, 'firing');
+    ok(f.json.survey.n === 7 && !road.length && !firing.length, 'nor one value per person', road.concat(firing));
+    ok(!/QUOTED-TEXT|WHS-|IFR-|HYPERLINK|Cpl Test/.test(f.text), 'firing statistics neither', f.text.slice(0, 200));
+    ok(!/QUOTED-TEXT|@SUM|PRIVATE-MIND|HYPERLINK/.test((await reader.get('/dashboard')).text), 'nor the dashboard');
+  }
   for (const q of ['rank=--surveys', 'command=../../x', 'days=7']) { r = await reader.get('/stats/road?' + q); ok(r.status === 400, 'unknown filter refused: ' + q, r.status); }
   r = await A.get('/dashboard');
   ok(r.json.users.active === await db('users').countDocuments({ status: 'active' }) && r.json.admins.total === await db('admins').countDocuments({ status: { $ne: 'removed' } }), 'the dashboard counts what is in the database', JSON.stringify(r.json.users));
@@ -288,8 +295,13 @@ suite('Admin portal tests', async () => {
   const parts = b => { const out = {}; for (let i = 0; b.length > i + 30 && b.readUInt32LE(i) === 0x04034B50;) { const len = b.readUInt32LE(i + 18), nl = b.readUInt16LE(i + 26), at = i + 30 + nl + b.readUInt16LE(i + 28); out[b.toString('utf8', i + 30, i + 30 + nl)] = zlib.inflateRawSync(b.subarray(at, at + len)).toString('utf8'); i = at + len; } return out; };
   for (const m of ['road', 'mental', 'firing']) {
     const x = await reader.get(`/stats/${m}/export?format=xlsx`), sheets = parts(x.buffer), all = Object.values(sheets).join('');
-    ok(x.status === 200 && Object.keys(sheets).length >= 8 && !/<f>/.test(all) && !/PRIVATE-MIND|@SUM|HYPERLINK/.test(all), m + ' statistics as an Excel file, without formulas or quotes', x.status + ' ' + Object.keys(sheets).length);
-    const c = await reader.get(`/stats/${m}/export?format=csv`), j = await reader.get(`/stats/${m}/export?format=json`); ok(c.status === 200 && c.text.includes('Findings') && j.status === 200 && j.json.survey && !/PRIVATE-MIND/.test(c.text + j.text), m + ' statistics as CSV and JSON', c.status + ' ' + j.status);
+    ok(x.status === 200 && Object.keys(sheets).length >= 8 && !/<f>/.test(all) && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(all), m + ' statistics as an Excel file, without formulas or quotes', x.status + ' ' + Object.keys(sheets).length);
+    const c = await reader.get(`/stats/${m}/export?format=csv`), j = await reader.get(`/stats/${m}/export?format=json`); ok(c.status === 200 && c.text.includes('Findings') && j.status === 200 && j.json.survey && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(c.text + j.text), m + ' statistics as CSV and JSON', c.status + ' ' + j.status);
+  }
+  { // the engine counts weekdays from Sunday, in Indian time
+    const at = Date.parse((await reader.get('/records/accidents')).json.items[0].incidentAt), day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(at + 19800000).getUTCDay()];
+    const rows = (await reader.get('/stats/road/export?format=csv')).text.split('\r\n').filter(l => /Day of week/.test(l));
+    ok(rows.length === 7 && rows.filter(l => new RegExp(`${day}"?,"?7"?$`).test(l)).length === 1 && rows.filter(l => /,"?0"?$/.test(l)).length === 6, 'reports are counted under the right day of the week', rows);
   }
   r = await A.get('/users/export?format=xlsx'); ok(r.status === 200 && parts(r.buffer)['xl/worksheets/sheet1.xml'].includes(plain.number), 'users as an Excel file');
   r = await A.get('/users/export?format=exe'); ok(r.status === 400, 'other formats are refused', r.text);
