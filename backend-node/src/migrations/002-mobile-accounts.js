@@ -2,7 +2,7 @@
 //
 // Nothing is deleted. The old sign-in fields of every account move to `legacy`, where the server no longer uses
 // them but down() can put them back. Existing accounts have no mobile number yet: an administrator can enter it
-// in the portal (Users > No mobile number), or the person simply registers again. Surveys and reports are not
+// in the portal (Users > Without a number), or the person simply registers again. Surveys and reports are not
 // affected either way, because they were never linked to accounts.
 const OLD = ['email', 'passwordHash', 'role', 'tokenVersion', 'mustChangePassword'];
 const NEW = ['mobile', 'formerMobile', 'mobileVerifiedAt', 'status', 'statusReason', 'statusChangedAt', 'registeredVia', 'lastLoginOn', 'auditOutbox', 'legacy'];
