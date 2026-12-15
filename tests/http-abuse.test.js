@@ -1,8 +1,10 @@
 // HTTP-layer abuse tests: query pollution, compression bombs, deep nesting, odd methods, random bodies, concurrency.
 // usage: node tests/http-abuse.test.js [apiKey|-] [iterations]     (server URL: env IAF_API, default http://localhost:4000)
-// Run it last or wait a minute afterwards: it uses up this client's write-rate budget.
+// Runs against a TEST server in the fixed one-time-password mode; tests/run-all.js starts one. It uses up this client's
+// write-rate budget: wait a minute before another suite uses the same server.
 // Every response must be a non-5xx JSON (or image for /uploads) and the server must stay up.
 const zlib = require('zlib');
+const { signIn } = require('./_signin');
 const BASE = process.env.IAF_API || 'http://localhost:4000';
 const KEY = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '';
 const N = +(process.argv[3] || 80);
@@ -22,9 +24,16 @@ let seed = 4242; const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fff
 const pick = a => a[Math.floor(rnd() * a.length)];
 
 (async () => {
-  const su = await send('POST', '/api/auth/signup', { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'abuse-' + Date.now().toString(36) + '@example.com', password: 'AbusePassw0rd', name: 'Abuse Test', rank: 'Sergeant', serviceNo: 'AB-1', unit: 'Test Unit', command: 'CAC' }) });
-  TOKEN = su.json && su.json.token ? su.json.token : '';
-  ok(!!TOKEN, 'test account created', su.status + ' ' + (su.txt || '').slice(0, 80));
+  // 0. broken bodies on the sign-in routes, before anybody is signed in
+  for (const p of ['/api/auth/otp/request', '/api/auth/otp/verify', '/api/auth/register']) {
+    for (const b of ['', '[]', 'null', '"x"', '5', '{"mobile":', '{"mobile":{"$ne":""}}', '{"mobile":["9876543210"]}', '{"__proto__":{"mobile":"9876543210"}}', '{"mobile":"9876543210\\u0000"}', JSON.stringify({ mobile: '9'.repeat(100000) }), JSON.stringify({ mobile: '9876543210', challengeId: { $gt: '' }, code: { $gt: '' } }), JSON.stringify({ registrationToken: { $ne: 1 }, name: ['x'] })]) {
+      if (p.endsWith('/request') && b.includes('challengeId')) continue; // the number is fine, the rest is not looked at there
+      const x = await send('POST', p, { body: b, headers: { 'Content-Type': 'application/json' } });
+      ok(x.status >= 400 && x.status < 500 && x.json && x.json.error, `${p} refuses ${b.slice(0, 40)}`, x.status + ' ' + (x.txt || '').slice(0, 80));
+    }
+  }
+  TOKEN = (await signIn(BASE, KEY)).token;
+  ok(!!TOKEN, 'test person signed in');
   // 1. query-string pollution on the insight filters (arrays, nested objects, prototype keys)
   for (const q of ['/api/insights?days=30&days=90', '/api/insights?rank[]=Officers', '/api/insights?rank[$ne]=x', '/api/insights?__proto__[x]=1',
     '/api/insights/mental?group=all&group=Officer', '/api/insights/firing?group[0]=all', '/api/insights/firing?days[]=30', '/api/insights?command=WAC%00',

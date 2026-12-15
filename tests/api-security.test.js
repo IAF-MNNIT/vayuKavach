@@ -1,14 +1,16 @@
-// API functional + security test suite. Run against a TEST server (it writes test records), then reset its data.
-// usage: node tests/api-security.test.js [apiKey|-] [adminToken|-] [--ratelimit]     (server URL: env IAF_API, default http://localhost:4000)
-const fs = require('fs'), path = require('path');
+// Functional and security tests of the phone API: records, validation, sync, statistics, uploads. Signing in has its
+// own suite (auth-otp.test.js), and so has the admin portal (admin-portal.test.js).
+// Runs against a TEST server in the fixed one-time-password mode (it writes test records); tests/run-all.js starts one.
+// usage: node tests/api-security.test.js [apiKey|-] [--ratelimit]     (server URL: env IAF_API, default http://localhost:4000)
+const path = require('path');
+const { signIn } = require('./_signin');
 const BASE = process.env.IAF_API || 'http://localhost:4000';
 const KEY = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '';
-const ADMIN = process.argv[3] && process.argv[3] !== '-' ? process.argv[3] : '';
 const RATE = process.argv.includes('--ratelimit');
 const DATA = path.join(__dirname, '..', 'backend-node', 'data');
 const road = require(DATA + '/surveySchema.json'), mental = require(DATA + '/mentalSchema.json'), firing = require(DATA + '/firingSchema.json');
 let pass = 0, fail = 0; const fails = [];
-let TOKEN = ''; // a test account's JWT, sent on every request unless a test sets its own Authorization header
+let TOKEN = ''; // a test person's session, sent on every request unless a test sets its own Authorization header
 function ok(cond, name, extra) { if (cond) pass++; else { fail++; fails.push(name + (extra ? ' :: ' + extra : '')); } }
 async function req(method, p, body, headers = {}, raw) {
   const h = Object.assign({}, headers); if (KEY && !('X-API-Key' in h)) h['X-API-Key'] = KEY;
@@ -58,13 +60,10 @@ function validAccident(extra) {
   r = await req('GET', '/api/rev'); ok(r.status === 401, 'data routes need login', String(r.status));
   r = await req('POST', '/api/sync', {}); ok(r.status === 401, 'sync needs login');
   r = await req('GET', '/uploads/x.jpg'); ok(r.status === 401, 'uploads need login');
-  const acct = { email: 'apitest-' + RUN + '@example.com', password: 'TestPassw0rd', name: 'API Test', rank: 'Sergeant', serviceNo: 'T-' + RUN, unit: 'Test Unit', command: 'CAC' };
-  r = await req('POST', '/api/auth/signup', acct); ok(r.status === 201 && typeof r.json.token === 'string', 'signup', r.txt.slice(0, 120));
-  TOKEN = r.json && r.json.token ? r.json.token : '';
-  if (!TOKEN) { console.log('Cannot create a test account; stopping.'); process.exit(2); }
+  TOKEN = (await signIn(BASE, KEY)).token;
   r = await req('GET', '/api/rev', undefined, { Authorization: 'Bearer ' + TOKEN.slice(0, -2) + 'xx' }); ok(r.status === 401, 'tampered token -> 401');
   r = await req('GET', '/api/rev'); ok(r.status === 200, 'signed-in -> 200');
-  r = await req('GET', '/api/admin/users'); ok(r.status === 403, 'user list needs admin');
+  for (const p of ['/api/admin/users', '/api/admin/auth/config', '/api/export/surveys.csv']) { r = await req('GET', p); ok(r.status === 404, 'nothing for administrators on the phone API: ' + p, String(r.status)); }
 
   if (KEY) {
     r = await req('GET', '/api/rev', undefined, { 'X-API-Key': '' }); ok(r.status === 401, 'no key -> 401');
@@ -187,31 +186,20 @@ function validAccident(extra) {
   r = await req('POST', '/api/sync', { firingSurveys: [{ id: 'x\nFAKE-LOG-LINE injected', timestamp: 'bad' }] });
   ok(r.status === 200 && r.json.rejected.length === 1, 'record with newline in id rejected');
 
-  // ---------- admin-only routes ----------
-  r = await req('GET', '/api/mentalSurveys', undefined, ADMIN ? { 'X-Admin-Token': 'nope' } : {}); ok(r.status === 403, 'raw mental records need admin', String(r.status));
-  r = await req('GET', '/api/export/mentalSurveys.csv'); ok(r.status === 403, 'mental CSV export needs admin');
+  // ---------- what nobody can do ----------
+  r = await req('GET', '/api/mentalSurveys'); ok(r.status === 403 && !Array.isArray(r.json), 'mental-health responses are never shown to anyone', String(r.status));
+  r = await req('GET', '/api/mentalSurveys', undefined, { 'X-Admin-Token': 'anything' }); ok(r.status === 403, 'no header changes that', String(r.status));
   // records are never deleted through the API, and the data can only be wiped by the developer command
   r = await req('POST', '/api/reset', {}); ok(r.status === 404, 'reset route removed', String(r.status));
   r = await req('DELETE', '/api/firingReports/' + fr1.id); ok(r.status === 404, 'delete route removed', String(r.status));
-  if (ADMIN) {
-    r = await req('GET', '/api/mentalSurveys', undefined, { 'X-Admin-Token': ADMIN }); ok(r.status === 200 && Array.isArray(r.json), 'admin can read mental records');
-    r = await req('POST', '/api/reset', {}, { 'X-Admin-Token': ADMIN }); ok(r.status === 404, 'reset route removed even for admin', String(r.status));
-    r = await req('DELETE', '/api/firingReports/' + fr1.id, undefined, { 'X-Admin-Token': ADMIN }); ok(r.status === 404, 'delete route removed even for admin', String(r.status));
-    r = await req('GET', '/api/firingReports'); ok((r.json || []).some(x => x.id === fr1.id), 'report still stored after delete attempt');
-  }
-
-  // ---------- CSV formula injection ----------
-  const inj = validFiring({ description: '=HYPERLINK("http://evil","click me please")', place: '+cmd|calc' });
-  r = await req('POST', '/api/firingReports', inj); ok(r.status === 201, 'formula-like text accepted as data');
-  r = await req('GET', '/api/export/firingReports.csv');
-  ok(r.status === 200 && r.txt.indexOf("\"'=HYPERLINK") >= 0 && r.txt.indexOf("'+cmd|calc") >= 0 && !/,=HYPERLINK/.test(r.txt), 'CSV cells neutralised', r.txt.slice(0, 300));
-  ok(r.txt.indexOf('SVC123') < 0, 'CSV omits service IDs');
+  r = await req('GET', '/api/firingReports'); ok((r.json || []).some(x => x.id === fr1.id), 'report still stored after delete attempt');
 
   // ---------- insights: whitelist + engine ----------
   for (const q of ['/api/insights?days=abc', '/api/insights?rank=--surveys', '/api/insights?command=../../x', '/api/insights/mental?group=evil', '/api/insights/firing?days=7', '/api/insights/mental?group=--schema'])
   { const x = await req('GET', q); ok(x.status === 400, 'reject filter ' + q, String(x.status)); }
   r = await req('GET', '/api/insights/mental');
-  ok(r.status === 200 && r.json.engine === 'java' && (r.json.survey.n < 5) === (r.json.survey.suppressed === true), 'mental insights suppressed exactly when < 5 responses', r.txt.slice(0, 160));
+  // published in batches of five: none at all, or at least five
+  ok(r.status === 200 && r.json.engine === 'java' && (r.json.survey.n === 0 || (r.json.survey.n >= 5 && r.json.survey.suppressed !== true)), 'mental insights: nothing below five responses', r.txt.slice(0, 160));
   for (const g of mental.analytics ? (mental.sections[0].questions.find(q => q.id === 'rankCat') || { options: [] }).options : []) {
     const x = await req('GET', '/api/insights/mental?group=' + encodeURIComponent(g));
     ok(x.status === 400, 'mental results not available per group "' + g + '" (privacy)', String(x.status));
