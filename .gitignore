@@ -4,6 +4,7 @@ node_modules/
 /certs/
 /backups/
 /dist/
+/vayuKavachAdmin/dist/
 analytics-java/build/
 analytics-java/target/
 backend-node/data/surveys.json
