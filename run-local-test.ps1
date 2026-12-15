@@ -63,7 +63,7 @@ if ($SupremeAdmin) { $env:SUPREME_ADMIN_MOBILE_NUMBER = $SupremeAdmin }
 $port = [int](Get-Setting "PORT" 4000)
 $adminPort = [int](Get-Setting "ADMIN_API_PORT" 4001)
 $env:ADMIN_API = "http://127.0.0.1:$adminPort"
-$server = "http://localhost:$port"
+$server = "http://127.0.0.1:$port" # not "localhost": Windows tries IPv6 first, which takes over 2 seconds
 $portal = "http://127.0.0.1:5173"
 
 # 4. is a server running already?
@@ -98,7 +98,8 @@ else {
   Info "Admin portal starting in a new window 'vayuKavachAdmin'"
   if (Wait-Url $portal 30) { Ok "Admin portal at $portal" } else { Bad "The admin portal did not answer within 30 s: look for the reason in its window." }
 }
-$ip = (Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" -and $_.PrefixOrigin -ne "WellKnown" } | Select-Object -First 1).IPAddress
+# this PC's address on the network that leads outside, not the one of a virtual adapter (WSL, Hyper-V)
+$ip = Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway } | Select-Object -First 1 | ForEach-Object { @($_.IPv4Address)[0].IPAddress }
 if (-not (Get-NetFirewallRule -DisplayName "Vayu Kavach $port" -ErrorAction SilentlyContinue)) {
   Note "Phones on Wi-Fi need port $port open. Run once in an ADMIN PowerShell:"
   Write-Host "        New-NetFirewallRule -DisplayName `"Vayu Kavach $port`" -Direction Inbound -Protocol TCP -LocalPort $port -Action Allow" -ForegroundColor Yellow
@@ -126,7 +127,7 @@ if ($haveAndroid) {
     if ($out -match "INSTALL_FAILED_UPDATE_INCOMPATIBLE") { Info "Different signature: removing the old app first (its data on the emulator is lost)"; & $adb uninstall in.gov.iaf.roadsafety | Out-Null; $out = (& $adb install "$Apk" 2>&1 | Out-String) }
     $ErrorActionPreference = "Stop"
     if ($out -match "Success") { Ok "APK installed" } else { Bad "Installing failed: $out"; exit 1 }
-    & $adb shell monkey -p in.gov.iaf.roadsafety -c android.intent.category.LAUNCHER 1 | Out-Null
+    & $adb shell "monkey -p in.gov.iaf.roadsafety -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1"
     Ok "Vayu Kavach opened on the emulator"
   } else { Note "No -Apk given: drag your APK file onto the emulator window to install it." }
 }
@@ -134,6 +135,7 @@ if ($haveAndroid) {
 Write-Host "`n=== Next steps ===" -ForegroundColor White
 Write-Host "  App on the emulator: tap 'Server' on the sign-in screen, enter  http://10.0.2.2:$port , then sign in."
 if ($ip) { Write-Host "  App on a phone (same Wi-Fi): the same with  http://$($ip):$port" }
+if (Get-Setting "API_KEY" "") { Write-Host "  Access key (also under 'Server'): the value of API_KEY in backend-node\.env" }
 Write-Host "  One-time password: 123456 for every mobile number (test mode, no SMS). A new number then enters its details."
 Write-Host "  Admin portal: $portal   (mobile number, one-time password, admin password)"
 if (-not $SupremeAdmin) { Write-Host "  First time in the portal, or password forgotten: run this script again with  -SupremeAdmin <your mobile number>" }
