@@ -61,7 +61,13 @@ suite('Docker tests', async () => {
       const r = exec('docker', ['build', '-t', `${image}:${TAG}`, '--build-arg', `VAYU_VERSION=${TAG}`, '-f', f, '.'], { cwd: ROOT }); ok(r.code === 0, `${image} can be built`, r.out.slice(-800)); must(r, 'docker build');
     }
     ok(up().code !== 0 && /Set MONGO_APP_PASSWORD in \.env/.test(compose('config').out), 'without settings nothing starts, and the message says what is missing');
+    // Linux: files as some packages leave them after unzipping, open to everybody, and one that only its owner can read
+    if (!WIN) must(exec('sh', ['-c', 'chmod -R a+rwX . && chmod 600 docker/mongo-init.js']), 'chmod');
     must(script('generate-env', '--supreme-admin', SUPREME), 'generate-env');
+    if (!WIN) {
+      const rights = f => fs.statSync(file(f)).mode & 0o777, all = ['', 'docker-compose.yml', 'docker', 'docker/nginx.conf', 'docker/portal', 'scripts', 'scripts/backup.sh', 'docker/mongo-init.js', '.env'].map(f => [f, rights(f).toString(8)]);
+      ok(all.every(([, r]) => !(parseInt(r, 8) & 2)) && rights('docker/mongo-init.js') & 4 && !(rights('.env') & 7), 'other users of the computer can neither change the files nor read the settings; the database can read its setup file', all);
+    }
     const ports = {}; for (const k of ['PORT', 'ADMIN_PORT', 'HTTPS_PORT', 'ADMIN_HTTPS_PORT']) ports[k] = await freePort();
     set({ VAYU_VERSION: TAG, COMPOSE_PROJECT_NAME: PROJECT, OTP_RESEND_SECONDS: '1', OTP_MAX_PER_HOUR: '100', ...ports });
     if (!new RegExp(`^name: ${PROJECT}$`, 'm').test(must(compose('config'), 'docker compose config').only)) throw new Error('the test would not run in a project of its own');
@@ -77,6 +83,7 @@ suite('Docker tests', async () => {
     ok(services().portal.Health === 'healthy', 'the portal is healthy');
     ok(published() === 'api:4000,portal:8080', 'only the phones\' API and the portal have a port on this computer', published());
     ok(inspect('portal').HostConfig.PortBindings['8080/tcp'][0].HostIp === '127.0.0.1', 'and the portal, without HTTPS, only for this computer itself');
+    { const v = Object.keys(s).flatMap(n => inspect(n).Mounts.filter(m => m.Type === 'volume').map(m => m.Name)).sort().join(); ok(v === ['api-data', 'mongo-config', 'mongo-data'].map(x => `${PROJECT}_${x}`).join(), 'the data is in three volumes with a name, and there are no others', v); }
     const health = (await call('GET', api + '/api/health')).json; ok(health.ok && health.db.ok && health.auth.apiKey, 'the phones\' API answers', health);
     for (const p of ['/api/admin/auth/config', '/api/admin/users']) { const r = await call('GET', api + p, undefined, { 'X-API-Key': key }); ok(r.status === 401 || r.status === 404, 'no admin API on the phones\' port: ' + p, r.status); }
     for (const n of ['api', 'portal']) {

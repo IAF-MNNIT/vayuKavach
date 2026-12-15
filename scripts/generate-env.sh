@@ -26,6 +26,14 @@ done
 [ -f .env.example ] || fail ".env.example is missing: run this script in the complete Vayu Kavach folder"
 if [ -n "$TESTING" ] && [ ! -f docker-compose.testing.yml ]; then fail "This package has no docker-compose.testing.yml: it is meant for production only"; fi
 
+# Rights of the files in this folder. Other users of this computer must not change them (root's nightly backup runs one
+# of them) and must not read the settings or the backups: version 1 left some of this open. The database container, which
+# is another user too, must be able to read its setup file, however strict the umask was when the package was unzipped.
+chmod o-w . ./*.yml .env.example certs 2>/dev/null || true
+chmod -R o-w docker scripts 2>/dev/null || true
+chmod a+r docker/mongo-init.js 2>/dev/null || true
+for private in .env backups; do [ ! -e "$private" ] || chmod o-rwx "$private" 2>/dev/null || true; done
+
 rand() { LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
 template() { tr -d '\r' <.env.example; }
 has() { grep -q "^$1=" .env; }

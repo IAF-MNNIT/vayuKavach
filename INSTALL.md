@@ -78,7 +78,7 @@ The containers restart automatically after a reboot or a crash.
 Without HTTPS, traffic between phones and the server is not encrypted, and the portal can be opened only on the server itself. Use HTTPS whenever the network is shared.
 
 1. Get a certificate for the host's name or IP address from your certificate authority.
-2. Save the certificate, with any intermediate certificates appended, as `certs/server.crt` and its private key as `certs/server.key`.
+2. Save the certificate, with any intermediate certificates appended, as `certs/server.crt` and its private key as `certs/server.key`. On Linux, let nobody else read the key: `chmod 600 certs/server.key`.
 3. Add these two lines to `.env`:
    ```
    COMPOSE_PATH_SEPARATOR=:

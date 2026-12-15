@@ -24,8 +24,8 @@ if ($LASTEXITCODE) { throw "docker build of the API failed" }
 docker build --provenance=false --build-arg "VAYU_VERSION=$Version" -t "vayu-admin:$Version" -f docker/portal/Dockerfile .
 if ($LASTEXITCODE) { throw "docker build of the admin portal failed" }
 foreach ($img in $third) {
-  docker image inspect $img *> $null
-  if ($LASTEXITCODE) { Write-Host "Pulling $img"; docker pull $img; if ($LASTEXITCODE) { throw "docker pull $img failed" } }
+  # asked with "ls": Windows PowerShell would take the error message of "inspect" for a failure of this script
+  if (-not (docker image ls -q $img)) { Write-Host "Pulling $img"; docker pull $img; if ($LASTEXITCODE) { throw "docker pull $img failed" } }
 }
 
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
@@ -52,9 +52,17 @@ foreach ($f in Get-ChildItem $out -Recurse -File -Include *.sh, *.yml, *.conf, *
 
 $zip = Join-Path $dist "$name.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
-tar.exe -a -c -f $zip -C $dist $name
-if ($LASTEXITCODE) { throw "zip failed" }
+# Written with .NET: the zip files of Windows' own tar.exe make every file writable for all users when unzipped on Linux
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+try {
+  foreach ($f in Get-ChildItem $out -Recurse -File -Force) {
+    $entry = $f.FullName.Substring($dist.Length + 1) -replace '\\', '/'
+    $added = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $f.FullName, $entry, [IO.Compression.CompressionLevel]::Optimal)
+    $added.ExternalAttributes = 0x81A40000   # a file with rw-r--r--
+  }
+} finally { $archive.Dispose() }
 $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
-Set-Content -Path "$zip.sha256" -Value "$hash  $name.zip" -Encoding ascii
+[IO.File]::WriteAllText("$zip.sha256", "$hash  $name.zip`n", $utf8)   # LF: "sha256sum -c" on Linux reads it
 Write-Host ("Bundle: $zip ({0:N0} MB)" -f ((Get-Item $zip).Length / 1MB))
 Write-Host "SHA-256: $hash (also in $name.zip.sha256: lets IAF check the file arrived intact)"

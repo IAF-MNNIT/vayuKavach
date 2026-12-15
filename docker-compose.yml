@@ -85,6 +85,8 @@ services:
     <<: *server
     command: ["node", "src/migrate.js"]
     restart: "no"
+    # it needs no photos: without /data here, each new container would leave a volume without a name behind
+    tmpfs: [/tmp, /data]
     depends_on:
       mongo: { condition: service_healthy }
     healthcheck: { disable: true }
