@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
+import { useAuth } from '../store/AuthContext';
 import { C, F, S, R, MOD, FIRING_SEVERITY_COLOR } from '../theme';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, SectionTitle } from '../components/ui';
 import { MODULES } from '../modules';
@@ -13,6 +14,7 @@ const HERO = { mental: ['#0F766E', '#14B8A6', '#5EEAD4'], firing: ['#3F4A1C', '#
 
 // Mental health: what is waiting on this phone, what the server has, and why the figures move in steps of 5
 export function MentalUploadCard({ m, sync }) {
+  const { ended } = useAuth();
   const waitingOnServer = m.received !== null && m.published !== null ? Math.max(0, m.received - m.published) : null;
   const need = waitingOnServer !== null ? m.batch - waitingOnServer : null;
   const at = m.at ? new Date(m.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
@@ -26,7 +28,7 @@ export function MentalUploadCard({ m, sync }) {
         <Icon name={m.pending ? (sync.status === 'offline' ? 'cloud-off' : 'cloud-upload') : 'cloud-done'} size={18} color={m.pending ? C.warning : C.success} />
         <Text style={[F.body, { flex: 1, color: C.text }]}>
           {m.pending
-            ? <><Text style={{ fontWeight: '700' }}>{m.pending} response{m.pending === 1 ? '' : 's'} from this phone waiting to upload.</Text>{sync.status === 'offline' ? ' It will be sent automatically when you are back online.' : ' Sending…'}</>
+            ? <><Text style={{ fontWeight: '700' }}>{m.pending} response{m.pending === 1 ? '' : 's'} from this phone waiting to upload.</Text>{ended ? ' It will be sent after you sign in again.' : sync.status === 'offline' ? ' It will be sent automatically when you are back online.' : ' Sending…'}</>
             : 'Nothing from this phone is waiting to upload. Responses are removed from the phone once the server has them.'}
         </Text>
       </View>
@@ -58,7 +60,7 @@ export default function ModuleDashboard({ go, module }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <PressableScale onPress={() => go('settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: S.sm, height: 30, borderRadius: R.full, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)' }}>
             {online ? <PulseDot size={6} /> : <Icon name={sync.status === 'syncing' ? 'sync' : 'cloud-off'} size={14} color={sync.status === 'syncing' ? C.sky : '#FCD34D'} />}
-            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Live' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
+            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Online' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
           </PressableScale>
           <PressableScale onPress={() => go('settings')} accessibilityLabel="Settings"><Icon name="settings" color={C.white} /></PressableScale>
         </View>

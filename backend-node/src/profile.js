@@ -17,9 +17,9 @@ function cleanProfile(body, partial) {
     else value[k] = v;
   };
   field('name', 80, /^[\p{L}\p{M} .'-]+$/u, 'name may only contain letters, spaces, . \' and -');
-  field('rank', 40, /^[\p{L}\p{N} .()/-]+$/u, 'rank contains invalid characters');
+  field('rank', 40, /^[\p{L}\p{M}\p{N} .()/-]+$/u, 'rank contains invalid characters');
   field('serviceNo', 20, /^[A-Za-z0-9/-]+$/, 'serviceNo may only contain letters, digits, / and -');
-  field('unit', 80, /^[\p{L}\p{N} .,()/&'-]+$/u, 'unit contains invalid characters');
+  field('unit', 80, /^[\p{L}\p{M}\p{N} .,()/&'-]+$/u, 'unit contains invalid characters');
   if (!partial || b.command !== undefined) {
     if (COMMANDS.indexOf(b.command) < 0) errors.push('command must be one of ' + COMMANDS.join(', '));
     else value.command = b.command;

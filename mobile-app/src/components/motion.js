@@ -6,9 +6,10 @@ import Svg, { Defs, LinearGradient, RadialGradient, Stop, Rect, Path } from 'rea
 import { C } from '../theme';
 
 // ---------- Android back-button guard: a screen may handle "back" itself (return true when handled) ----------
-export const backGuard = { current: null };
-export function useBackGuard(fn) {
-  useEffect(() => { backGuard.current = fn; return () => { if (backGuard.current === fn) backGuard.current = null; }; });
+// The sign-in screen can lie over a screen that stays open underneath, so it has a guard of its own (`over`).
+export const backGuard = { current: null, over: null };
+export function useBackGuard(fn, slot = 'current') {
+  useEffect(() => { backGuard[slot] = fn; return () => { if (backGuard[slot] === fn) backGuard[slot] = null; }; });
 }
 
 // ---------- reduce motion ----------

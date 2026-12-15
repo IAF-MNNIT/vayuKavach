@@ -63,7 +63,7 @@ export default function HomeScreen({ go }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <PressableScale onPress={() => go('settings')} accessibilityLabel={online ? 'Connected to server' : 'Offline'} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: S.sm, height: 30, borderRadius: R.full, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(56,189,248,0.5)' }}>
             {online ? <PulseDot size={6} color="#4ADE80" /> : <Icon name="cloud-off" size={14} color="#FCD34D" />}
-            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Live' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
+            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Online' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
           </PressableScale>
           <PressableScale onPress={() => go('settings')} accessibilityLabel="Settings"><Icon name="settings" color={C.white} /></PressableScale>
         </View>

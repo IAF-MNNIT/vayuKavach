@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
-import { COMMANDS } from '../store/AuthContext';
+import { COMMANDS } from '../store/authCore';
 import { C, F, S, R, SEVERITY_COLOR, DIV } from '../theme';
 import { plural } from '../display';
 import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, Badge, PressableScale, AnimatedNumber, PulseDot, SectionTitle } from '../components/ui';
@@ -56,7 +56,7 @@ export function LivePill({ sync }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: S.sm, height: 28, borderRadius: R.full, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)' }}>
       {online ? <PulseDot size={5} /> : <Icon name={sync.status === 'syncing' ? 'sync' : 'cloud-off'} size={14} color={sync.status === 'syncing' ? C.sky : '#FCD34D'} />}
-      <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Live' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
+      <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Online' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
     </View>
   );
 }
