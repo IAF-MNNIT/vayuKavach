@@ -176,9 +176,9 @@ async function viewed(ctx, action, target, meta) {
   if (again(key, 600000)) return;
   try { await record(ctx, action, target, meta); } catch (e) { seen.delete(key); throw e; }
 }
-async function denied(ctx, permission, route) {
-  if (again([ctx.actor.adminId, 'denied', permission, route].join('|'), 60000)) return;
-  await record(ctx, 'access.denied', { type: 'permission', id: permission, label: permission }, { route }, 'denied');
+async function denied(ctx, permission, route) { // permission: { id, label } from permissions.js
+  if (again([ctx.actor.adminId, 'denied', permission.id, route].join('|'), 60000)) return;
+  await record(ctx, 'access.denied', { type: 'permission', id: permission.id, label: permission.label }, { route }, 'denied');
 }
 
 // ---------- reading ----------

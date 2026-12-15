@@ -21,6 +21,7 @@ const without = p => {
   for (let again = true; again;) { again = false; for (const x of P.ALL) if (!gone.has(x) && (P.DEFS.get(x).needs || []).some(y => gone.has(y))) { gone.add(x); again = true; } }
   return P.ALL.filter(x => !gone.has(x));
 };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const json = x => JSON.parse(x.out.slice(x.out.search(/[[{]/)));
 
 suite('Admin portal tests', async () => {
@@ -128,7 +129,7 @@ suite('Admin portal tests', async () => {
     r = await T.req(M, at, body); ok(r.status !== 401 && r.status !== 403 && r.status < 500, `${name} works with ${x.access}`, r.status + ' ' + r.text.slice(0, 200));
   }
   { const used = new Set(ROUTES.map(x => x.access)), unused = P.ALL.filter(p => !used.has(p) && !['admins.grant_manage', 'admins.grant_permissions'].includes(p)); ok(!unused.length, 'every permission guards at least one route', unused); }
-  { const d = await db('adminAudit').countDocuments({ action: 'access.denied', 'actor.adminId': T.id }); ok(d >= 20, 'refusals are in the activity log', d); }
+  { const d = await db('adminAudit').countDocuments({ action: 'access.denied', 'actor.adminId': T.id }); ok(d >= 20, 'refusals are in the activity log', d); const bare = await db('adminAudit').countDocuments({ action: 'access.denied', $expr: { $eq: ['$target.id', '$target.label'] } }); ok(!bare, 'with the name of the permission, not only its id', bare); }
   await grant(T, []); r = await T.get('/dashboard'); ok(r.status === 200 && Object.keys(r.json).join() === 'generatedAt', 'without permissions the dashboard is empty', r.text.slice(0, 200));
 
   // ------------------------------------------------------------------ administrators
@@ -247,7 +248,7 @@ suite('Admin portal tests', async () => {
   r = await A.get('/stats/mental'); ok(r.status === 200 && r.json.survey.n === 0 && r.json.received === 0, 'statistics without any data', r.text.slice(0, 200));
   r = await push({
     surveys: times(12, MAKERS.surveys, i => ({ q20: i ? `QUOTED-TEXT people ride fast without a helmet ${i}` : '@SUM(1+1)*cmd|calc' })),
-    accidents: times(6, MAKERS.accidents).concat(MAKERS.accidents({ photo: photo(), location: 'North Gate <b>', anonymous: false, witnessName: 'Sgt Rao', serviceId: 'SECRET-9' })),
+    accidents: times(6, MAKERS.accidents, i => ({ incidentAt: new Date(Date.now() - [40, 3, 90, 12, 3000, 7][i] * 3600000).toISOString() })).concat(MAKERS.accidents({ photo: photo(), location: 'North Gate <b>', anonymous: false, witnessName: 'Sgt Rao', serviceId: 'SECRET-9' })),
     firingSurveys: times(7, MAKERS.firingSurveys, i => ({ comments: `QUOTED-TEXT the safety catch is loose ${i}` })),
     firingReports: [MAKERS.firingReports({ description: '=HYPERLINK("http://evil.example","click") and more text', place: '+cmd|calc', photo: photo() })],
     mentalSurveys: times(4, MAKERS.mentalSurveys, () => ({ comments: 'PRIVATE-MIND-TEXT' })),
@@ -268,6 +269,14 @@ suite('Admin portal tests', async () => {
   r = await reader.get('/records/accidents'); ok(r.status === 200 && r.json.total === 7 && !/SECRET-9|serviceId|base64/.test(r.text), 'reports without service numbers and photo data', r.text.slice(0, 200));
   { const x = r.json.items.find(i => i.photo); r = await reader.get('/records/photo/' + x.photo); ok(r.status === 200 && r.buffer.equals(JPEG) && r.headers.get('content-type') === 'image/jpeg' && r.headers.get('x-content-type-options') === 'nosniff', 'the photo can be opened', r.status); }
   for (const p of ['..%2f..%2fpackage.json', '%2e%2e%2f.env', 'accidents-x.exe', 'accidents-none.jpg', 'accidents-' + 'a'.repeat(300) + '.jpg', 'accidents-x%00.jpg']) { r = await reader.get('/records/photo/' + p); ok(r.status === 404 || r.status === 400, 'no other files: ' + p.slice(0, 30), r.status); }
+  {
+    const order = items => items.map(x => x.incidentAt), latest = a => a.slice().sort().reverse(), got = order((await reader.get('/records/accidents')).json.items);
+    ok(same(got, latest(got)) && new Set(got).size === 7, 'the latest accident first, whatever the order of arrival', got);
+    const two = order((await reader.get('/records/accidents?pageSize=5&page=1')).json.items).concat(order((await reader.get('/records/accidents?pageSize=5&page=2')).json.items)); ok(same(two, got), 'also across pages', two);
+    const file = (await reader.get('/records/accidents/export?format=csv')).text.match(/(?<=^ACC-[\w-]+,)[^,]+/gm); ok(same(file, got), 'and in the export', file);
+    const plan = async (kind, time) => JSON.stringify(await db('records').find({ kind, seq: { $lte: 1e6 } }).sort({ ['data.' + time]: -1, seq: -1 }).explain());
+    ok(/reports_by_time/.test(await plan('accidents', 'incidentAt')) && /surveys_by_time/.test(await plan('firingSurveys', 'timestamp')), 'by an index'); ok(!/surveys_by_time/.test(await plan('mentalSurveys', 'timestamp')), 'which leaves mental-health responses out');
+  }
   r = await reader.get('/records/accidents?search=' + encodeURIComponent('north gate')); ok(r.json.total === 1, 'records can be searched', r.json.total);
   r = await reader.get('/records/accidents?from=2035-01-01T00:00:00.000Z'); ok(r.json.total === 0, 'and limited to a period', r.json.total);
   r = await reader.get('/records/accidents?from=yesterday'); ok(r.status === 400, 'by real dates only', r.text);
@@ -299,9 +308,10 @@ suite('Admin portal tests', async () => {
     const c = await reader.get(`/stats/${m}/export?format=csv`), j = await reader.get(`/stats/${m}/export?format=json`); ok(c.status === 200 && c.text.includes('Findings') && j.status === 200 && j.json.survey && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(c.text + j.text), m + ' statistics as CSV and JSON', c.status + ' ' + j.status);
   }
   { // the engine counts weekdays from Sunday, in Indian time
-    const at = Date.parse((await reader.get('/records/accidents')).json.items[0].incidentAt), day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(at + 19800000).getUTCDay()];
+    const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], on = days.map(() => 0);
+    (await reader.get('/records/accidents')).json.items.forEach(x => { on[new Date(Date.parse(x.incidentAt) + 19800000).getUTCDay()]++; });
     const rows = (await reader.get('/stats/road/export?format=csv')).text.split('\r\n').filter(l => /Day of week/.test(l));
-    ok(rows.length === 7 && rows.filter(l => new RegExp(`${day}"?,"?7"?$`).test(l)).length === 1 && rows.filter(l => /,"?0"?$/.test(l)).length === 6, 'reports are counted under the right day of the week', rows);
+    ok(same(rows, days.map((d, i) => `Day of week,${d},${on[i]}`)) && on.filter(Boolean).length > 1, 'reports are counted under the right day of the week', rows);
   }
   r = await A.get('/users/export?format=xlsx'); ok(r.status === 200 && parts(r.buffer)['xl/worksheets/sheet1.xml'].includes(plain.number), 'users as an Excel file');
   r = await A.get('/users/export?format=exe'); ok(r.status === 400, 'other formats are refused', r.text);

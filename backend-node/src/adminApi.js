@@ -73,7 +73,7 @@ function route(method, p, access, ...handlers) {
   if (permission) {
     guards.push(wrap(async (req, res, next) => {
       if (req.me.can(permission)) return next();
-      await audit.denied(req.ctx, permission, method.toUpperCase() + ' ' + p);
+      await audit.denied(req.ctx, P.DEFS.get(permission), method.toUpperCase() + ' ' + p);
       throw fail(403, 'FORBIDDEN', 'You do not have permission to do this', { permission });
     }));
   }

@@ -34,7 +34,7 @@ const indexes = async (db, c) => (await db.collection(c).indexes().catch(() => [
 suite('Migration tests', async () => {
   section('upgrading a version 1 database');
   const M = await version1(), { db, env } = M, users0 = await all(db, 'users'), records0 = await all(db, 'records');
-  let r = run('server.js', [], env); ok(r.code === 1 && /not up to date \(001-baseline.*006-settings\)/.test(r.out) && /npm run migrate/.test(r.out), 'the server does not start on it', r.out);
+  let r = run('server.js', [], env); ok(r.code === 1 && /not up to date \(001-baseline.*007-record-times\)/.test(r.out) && /npm run migrate/.test(r.out), 'the server does not start on it', r.out);
   ok(same(await all(db, 'users'), users0), 'and changes nothing');
   r = run('migrate.js', ['--status'], env); ok(r.code === 0 && (r.out.match(/PENDING/g) || []).length === MIGRATIONS && same(await all(db, 'users'), users0), '--status only looks', r.out);
   r = run('migrate.js', [], env); ok(r.code === 0 && r.out.includes(`Done: ${MIGRATIONS} migration(s)`) && /3 existing account\(s\) kept/.test(r.out) && /1 former administrator/.test(r.out), 'all migrations run', r.out);
@@ -56,7 +56,7 @@ suite('Migration tests', async () => {
 
   section('going back to version 1');
   r = run('migrate.js', ['--down', '2'], env); ok(r.code === 1 && /Usage/.test(r.out), 'the number must be complete', r.out); r = run('migrate.js', ['--down', '099'], env); ok(r.code === 1 && /has not been applied/.test(r.out), 'and exist', r.out);
-  const before = await all(db, 'users'); r = run('migrate.js', ['--down', '002'], env); ok(r.code === 0 && /5 migration\(s\) undone/.test(r.out), 'undone', r.out);
+  const before = await all(db, 'users'); r = run('migrate.js', ['--down', '002'], env); ok(r.code === 0 && r.out.includes(`${MIGRATIONS - 1} migration(s) undone`), 'undone', r.out);
   const back = await all(db, 'users'); const old = id => back.find(u => u.id === id);
   ok(back.length === 4 - 2 + 1, 'accounts that version 1 cannot hold are moved aside (the new one and the Supreme Admin)', back.map(u => u.id));
   ok((await all(db, 'usersWithoutEmail')).some(u => u.id === newId && u.mobile === '+919222222222'), 'they are kept');

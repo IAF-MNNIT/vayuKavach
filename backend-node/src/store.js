@@ -138,7 +138,8 @@ async function counts() {
 async function safeCounts() {
   try { return await counts(); } catch (e) { return countsCache ? countsCache.value : {}; }
 }
-// Records of a shared kind, newest first, for the admin portal: one page, or one after the other for an export.
+// Records of a shared kind for the admin portal, the latest date first: one page, or one after the other for an
+// export. Indexes: migration 007.
 // Mental-health responses have no such view.
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function filterFor(kind, { search, fields, from, to, timeField }) {
@@ -148,12 +149,13 @@ function filterFor(kind, { search, fields, from, to, timeField }) {
   if (search) q.$or = fields.map(f => ({ ['data.' + f]: { $regex: esc(search), $options: 'i' } }));
   return q;
 }
+const byTime = f => ({ ['data.' + f.timeField]: -1, seq: -1 }); // seq keeps records of the same moment in a fixed order
 async function page(kind, f) {
   const q = filterFor(kind, f);
-  const [total, docs] = await Promise.all([records().countDocuments(q), records().find(q, { projection: { data: 1 } }).sort({ seq: -1 }).skip((f.page - 1) * f.pageSize).limit(f.pageSize).toArray()]);
+  const [total, docs] = await Promise.all([records().countDocuments(q), records().find(q, { projection: { data: 1 } }).sort(byTime(f)).skip((f.page - 1) * f.pageSize).limit(f.pageSize).toArray()]);
   return { total, items: docs.map(d => d.data) };
 }
-async function* each(kind, f) { for await (const d of records().find(filterFor(kind, f), { projection: { data: 1 } }).sort({ seq: -1 })) yield d.data; }
+async function* each(kind, f) { for await (const d of records().find(filterFor(kind, f), { projection: { data: 1 } }).sort(byTime(f))) yield d.data; }
 // shared records with cursor < seq <= committed, oldest first, at most `limit`
 async function changesSince(cursor, limit) {
   const upTo = committed;
