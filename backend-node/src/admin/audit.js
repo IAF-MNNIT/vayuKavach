@@ -48,7 +48,7 @@ const ACTIONS = {
   'audit.export': 'Exported the activity log',
   'settings.update': 'Changed application settings',
   'supreme.provision': 'Supreme Admin set up from the server settings',
-  'supreme.password': 'One-time password issued for the Supreme Admin (server command)',
+  'supreme.password': 'Temporary password issued for the Supreme Admin (server command)',
   'supreme.transfer': 'Supreme Admin moved to another number (server command)',
 };
 const OUTCOMES = ['success', 'denied', 'failed'];

@@ -2,7 +2,7 @@
 // keeps what it is given. Starts its own servers on throwaway databases (see _server.js).
 // usage: node tests/smsc.test.js
 const http = require('http');
-const { ok, section, start, call, Portal, supreme, suite, sleep, SUPREME } = require('./_server');
+const { ok, section, start, call, Portal, suite, sleep, SUPREME } = require('./_server');
 
 const person = { name: 'Asha Verma', rank: 'Corporal', serviceNo: '912345-K', unit: '25 Wing', command: 'CAC' };
 const KEY = 'smsc-secret-key-1'; let n = 30000000;

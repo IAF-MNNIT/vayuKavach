@@ -2,7 +2,7 @@
 // throwaway databases (see _server.js).
 // usage: node tests/auth-otp.test.js
 const { spawnSync } = require('child_process');
-const { ok, section, start, run, envFor, newDb, call, Portal, supreme, suite, sleep, ROOT, TEST_MODE } = require('./_server');
+const { ok, section, start, run, envFor, newDb, call, Portal, supreme, suite, sleep, ROOT } = require('./_server');
 
 const person = { name: 'Asha Verma', rank: 'Corporal', serviceNo: '912345-K', unit: '25 Wing', command: 'CAC' };
 let n = 20000000;

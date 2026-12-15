@@ -51,7 +51,7 @@ function requestLog(req, res, next) {
 const notFound = (req, res) => res.status(404).json({ error: 'Not found' });
 // JSON errors only: never leak stack traces (e.g. malformed JSON bodies, payload too large).
 // A database that cannot be reached gives 503, so phones keep their records and retry later.
-function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
+function errorHandler(err, req, res, next) { // Express recognises it by its four parameters
   if (res.headersSent) return res.destroy();
   if (err instanceof HttpError) {
     if (err.extra.retryAfterSeconds) res.setHeader('Retry-After', String(err.extra.retryAfterSeconds));
