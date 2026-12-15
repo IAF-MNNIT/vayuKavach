@@ -1,6 +1,6 @@
 # Vayu Kavach (वायु कवच): Road Safety, Mental Health & Inadvertent Firing
 
-*Vayu Kavach* ("air shield") is an Android app plus a small server for collecting safety surveys and incident reports, and turning them into statistics and plain-English findings. The Home screen offers three independent modules:
+*Vayu Kavach* ("air shield") collects safety surveys and incident reports and turns them into statistics and plain-English findings. It consists of an Android app, a server and **vayuKavachAdmin**, the web portal for administrators. The app's Home screen offers three independent modules:
 
 | Module | Survey | Incident reporting | Analytics |
 |---|---|---|---|
@@ -8,151 +8,183 @@
 | **Mental Health** | MHW-26 anonymous wellbeing survey (14 questions) | none (survey only) | Distress and Support-gap indices, sources of stress, stigma, help-seeking |
 | **Inadvertent Firing** | WHS-26 weapon-handling survey (14 questions) | Accidental-discharge incident reports | Equipment-risk and Unsafe-practice indices, perceived causes, incident causes, clearing-drill risk |
 
-Each module has its own questions, records, sync channel, server storage and analytics; they do not share data.
+Each module has its own questions, records and analytics; they do not share data.
+
+Users sign in to the app with their mobile number and a one-time password sent by SMS. Administrators sign in to the portal with the same two steps and an administrator password.
+
+## Documents
+
+| Document | Subject |
+|---|---|
+| [INSTALL.md](INSTALL.md) | Installing, upgrading, backups, HTTPS. For the server's administrator. |
+| [docs/ADMIN-PORTAL.md](docs/ADMIN-PORTAL.md) | Supreme Admin, Sub-Admins, permissions, exports, activity log |
+| [docs/AUTHENTICATION.md](docs/AUTHENTICATION.md) | Signing in, one-time passwords, sessions, connecting the IAF SMSC |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Parts, containers, sync, privacy, security |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every setting |
+| [docs/DATABASE.md](docs/DATABASE.md) | Collections, migrations, accounts from version 1 |
+| [docs/API.md](docs/API.md) | All routes of both APIs |
+| [docs/TESTING.md](docs/TESTING.md) | Automated tests and checks by hand |
+
+## Folders
 
 | Folder | What it is |
 |---|---|
-| `mobile-app/` | React Native (Expo SDK 54, plain JS). Works fully offline (AsyncStorage) and contains an on-device copy of every statistics engine. Surveys are rendered from JSON schemas in `src/data/` (`surveySchema.json`, `mentalSchema.json`, `firingSchema.json`). |
-| `backend-node/` | Express API: MongoDB storage, schema-driven validation, incremental sync (every phone converges to the same data), CSV export, and a bridge that runs the Java engine. Ships as Docker containers (see **Docker deployment**). |
-| `analytics-java/` | Zero-dependency Java 17 statistics engine (CLI). `--module road` (default) or `--module mental\|firing --schema <file>`. |
+| `mobile-app/` | React Native app (Expo SDK 54, plain JS). Works offline and contains an on-device copy of the statistics engine. Surveys are drawn from JSON schemas in `src/data/`. |
+| `vayuKavachAdmin/` | Admin portal (React, Vite) |
+| `backend-node/` | Server (Express): sign-in, records, sync, permissions, exports, database migrations, and a bridge that runs the Java engine |
+| `analytics-java/` | Java 17 statistics engine without libraries. `--module road` (default) or `--module mental\|firing --schema <file>`. |
+| `docker/`, `scripts/` | Container files; settings, backup, restore, offline bundle |
+| `tests/` | Automated tests |
 
-The JavaScript engines (`mobile-app/src/engine`) and the Java engine are line-for-line ports of each other. Road Safety: `survey.js`/`accident.js`/`insights.js`. Mental Health and Inadvertent Firing share one schema-driven engine, `generic.js` / `Generic.java`. **If you change engine logic, change both.** Parity is verified by fuzz testing: the two engines give identical output (to 1e-9) on 300 random datasets per release, including malformed input.
+The JavaScript engine (`mobile-app/src/engine`) and the Java engine are line-for-line ports of each other. **If you change engine logic, change both.** `tests/parity.test.js` compares them: for version 2.0.0 they gave identical output (to 1e-9) on 300 random datasets, including malformed input.
 
 ## Statistics computed (classical statistics only, no AI/ML)
+
 - **Road survey:** Wilson 95% CIs, t-based CIs, top-2-box / net scores, Tastle–Wierman consensus, Cronbach α, Spearman matrix, Wilcoxon signed-rank, sign and McNemar tests (inside vs outside campus), Personal Risk Index with Kruskal–Wallis and Mann–Whitney, knowing–doing gap, χ² tests with Cramér V, multi-select lift, theme coding, Benjamini–Hochberg FDR.
 - **Mental Health and Inadvertent Firing surveys:** 0–100 composite indices (reverse-scored items, Cronbach α, bands), index by group (Kruskal–Wallis, ε²), ordinal trends (Spearman), drivers (which items move with the index), ranked statements by "concern" share with Wilson CIs, full Likert distributions, multi-select shares and co-occurrence, theme coding of comments, BH-FDR over the test battery, and threshold alerts defined in the schema.
 - **Accident and incident reports:** severity-weighted harm, breakdowns with CIs, circular time-of-day statistics (Rayleigh test), peak window, after-dark binomial test, monthly OLS trend, last-30 vs previous-30, relative risk (Katz CI, Fisher exact), road hotspots (Poisson).
 - Rule-based **plain-English insights**, prioritised, each with its statistical evidence.
 
-## Privacy and security
-- **Sign-in (email + password, JWT).** Anyone can create an account (name, rank, service number, unit, command, email, password). Every `/api` route except health, signup and login needs `Authorization: Bearer <token>`. Passwords are stored only as scrypt hashes; tokens are HS256 JWTs valid for 30 days. Changing or resetting a password signs that account out on every device. Login and signup are limited to 10 attempts per minute per client, and a failed login never says whether the email exists.
-- **Accounts are never linked to records.** No user id, name or email is added to any survey or report; mental-health responses stay anonymous. Reports carry a witness name only if the reporter types one (and not when "Report anonymously" is on).
-- **Forgotten passwords:** an admin resets them in the app (Settings ▸ Profile ▸ Manage users). The user gets a one-time temporary password and must choose a new one at the next sign-in; until then the server allows nothing else. Make the first admin with `npm run make-admin -- their@email` (in `backend-node`, after they sign up; restart the server).
-- **Offline:** the first sign-in needs the server. After that the app works offline; records made while signed out stay on the phone and upload after the next sign-in.
-- **Mental-health responses are anonymous and upload-only.** No name or service number is asked. Once the server confirms receipt, they are deleted from the phone. The server never sends individual responses back to any device, and their CSV export needs the admin token.
-- **Minimum group size.** Survey results are hidden until enough responses match the filters (5 for mental health, 3 for firing). Breakdown groups smaller than that are reported by size only, and when the hidden remainder would still be smaller than the minimum, the next-smallest group is hidden too (complementary suppression), so "overall minus the visible groups" cannot reveal anyone.
-- **Mental health: no comparison attacks.** Its dashboard has no rank or date filters (comparing a filtered and an unfiltered view could isolate one person), and the server publishes its results in batches of 5 responses, so comparing the dashboard before and after someone submits reveals nothing. Mental-health answers are never saved as drafts on the phone.
-- **Known limitation:** firing-survey and road-survey responses are shared with every connected device so each phone can analyse them offline; they hold no names, but small units should treat them as visible to all users.
-- **Server hardening:** strict schema whitelisting (unknown fields, `__proto__` keys, wrong types, oversized text are rejected or stripped), insert-only records (existing records can never be overwritten), JPEG/PNG magic-byte check and 2 MB cap on photos, 200 records per sync, JSON-only write endpoints, rate limiting (600 req/min per client, 120 writes/min), at most 2 concurrent analytics-engine processes, security headers, CORS closed by default, no stack traces in errors, CSV formula-injection protection, no file paths in `/api/health`.
-- **Environment variables** for deployment (`backend-node`; with Docker they come from the `.env` file next to `docker-compose.yml`, see `.env.example`):
+## Security
 
-| Variable | Effect |
-|---|---|
-| `MONGODB_URI` | MongoDB connection string (e.g. Atlas, for development). Docker Compose sets `MONGO_HOST`, `MONGO_USER` and `MONGO_PASSWORD` instead. `MONGODB_DB` names the database (default `vayu`). |
-| `API_KEY` | When set, every `/api` route except `/api/health` (and `/uploads`) requires header `X-API-Key`. Enter the same key in the app under Settings ▸ Access key. **Set this on any shared network.** |
-| `JWT_SECRET` | Secret that signs login tokens (32+ characters). If unset, a random one is generated once and kept in the database. Changing it signs everyone out. Required with Docker. |
-| `ADMIN_TOKEN` | Optional legacy admin access for scripts and tests: header `X-Admin-Token` works on admin routes (raw mental-health records and their CSV, user list, password reset). Admin accounts do not need it. |
-| `CORS_ORIGIN` | Allow one browser origin (only needed for the web build), e.g. `http://localhost:8081`. |
-| `PORT` | Default 4000. |
-| `UPLOADS_DIR` | Folder for uploaded photos (default `backend-node/data/uploads`; `/data/uploads` in Docker). |
-| `TRUST_PROXY` | `1` only behind the HTTPS proxy container (set by `docker-compose.https.yml`). |
+The complete picture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The most important points:
 
-- **Robustness:** records the server rejects stay on the phone with the reason, under Settings ▸ *Not accepted by the server*, where they can be retried or discarded. The photo type is taken from the file content, not the label the phone gives it. Timestamps are accepted from 2020 up to 24 h ahead of the server clock, so a phone set to the wrong time zone is not locked out. Records are never deleted or overwritten through the API. If the database is unreachable, write requests get HTTP 503 and the phone keeps its records and retries. Photos waiting for upload are stored outside the record lists (Android cannot read storage rows over ~2 MB), each collection is read separately and never overwritten after a failed read, and large photo backlogs sync in several rounds. Cloud backup and device-to-device transfer are excluded for all app data (Android 12+ data-extraction rules). Android back steps back through a survey and asks before discarding a half-filled report.
-- **HTTPS:** traffic is plain HTTP unless the optional HTTPS proxy (`docker-compose.https.yml`, see `INSTALL.md`) is used. On a shared network use HTTPS and always set `API_KEY`.
-- **App:** release builds are signed with a permanent key from `C:\iaf\keys\` (not in git). Android backup is disabled (`allowBackup: false`) so survey data cannot leave the phone through cloud backups. Photos over 2 MB are kept on the device instead of being uploaded.
+- **Accounts are never linked to records.** No user ID, name or number is added to a survey or report. Reports carry a witness name only if the reporter types one, and not when "Report anonymously" is on.
+- **Mental-health responses are anonymous and upload-only.** The phone deletes them once the server has them. Nobody can read single responses, administrators included; only group statistics exist, published in steps of 5 responses. They are never saved as drafts on the phone.
+- **Small groups are hidden:** below 5 responses for mental health, below 3 for inadvertent firing.
+- **Every request is checked on the server:** access key, session, status of the account, and in the portal the permission. Hiding a button is never the protection.
+- **Sessions last 60 minutes.** Without a session the app still records surveys and reports; they are sent after the next sign-in.
+- **The fixed test code `123456` cannot be used in production.** A server with a leftover test setting does not start.
+- **No secrets in the source.** They are in `.env`, which is excluded from Git and from the Docker images.
+- **Known limitation:** road-survey and firing-survey responses are shared with every signed-in phone, so that each can calculate statistics offline. They hold no names, but small units should treat them as visible to all users.
+- **Without HTTPS, traffic is not encrypted.** Use HTTPS on any shared network ([INSTALL.md](INSTALL.md)).
 
-## Testing
-The suites need only Node and Java (no extra packages). Run them from the repository root.
-
-| Suite | What it checks | Command |
-|---|---|---|
-| Engine parity | The JS and Java engines give identical results (to 1e-9) on random datasets of 0–150 records, including junk values, future-dated records and every filter. Road is checked on the demo dataset. | `node tests/parity.test.js 300` |
-| Validator fuzz | Hostile records: the validator never crashes, never accepts anything outside the schema, never rejects a valid record and never pollutes prototypes. The server's and engines' date parsers agree. | `node tests/validator-fuzz.test.mjs 300000` |
-| API security | 100+ checks: access key, admin token, whitelisting, prototype pollution, insert-only records, photo checks, CSV injection, small-group suppression, path traversal, size limits, headers, CORS. | `node tests/api-security.test.js <API_KEY> <ADMIN_TOKEN>` (use `- -` if the server runs without them) |
-| Sync v2 | Simulated phones (3, then 10 at once) push and pull: every phone ends identical to the server, seq has no gaps or repeats, retries store nothing, paging in 500s, mental-health records never returned, reset detection, old and new sync agree. | `node tests/sync-v2.test.js <API_KEY>` |
-| App sync | Runs the app's own sync code (`mobile-app/src/store/syncCore.js`) as 5 simulated phones (one on the original `/api/sync`): every phone equals the server, waiting records upload, rejected records stay flagged, mental-health responses leave the phone, photo copies are dropped after upload, a record added mid-request is not lost, epoch change and cursor-ahead rebuild the copy, paging from an empty phone, photo backlogs split by size. | `node tests/app-sync.test.mjs <API_KEY>` |
-| HTTP abuse | Query-string pollution, gzip bombs, 200 000-deep JSON nesting, odd methods and paths, random bodies, 24 concurrent analytics requests. | `node tests/http-abuse.test.js <API_KEY>` |
-
-The API, sync and HTTP suites write test records: run them against a test server (for example the Docker stack on your laptop, never IAF's), then wipe it with `docker compose exec api npm run reset-data`. Each suite can use up the client's write budget (120 writes a minute), so wait a minute between suites and run the HTTP suite last.
+App: release builds are signed with a permanent key from `C:\iaf\keys\` (not in Git). Android backups exclude all app data. Records the server does not accept stay on the phone with the reason, under Settings ▸ *Not accepted by the server*.
 
 ---
+
 ## Docker deployment
 
-The server and its MongoDB database run as Docker containers (`docker-compose.yml`); `INSTALL.md` is the full guide for IAF IT staff.
+The server runs as Docker containers: database, migrations, API, portal. [INSTALL.md](INSTALL.md) is the full guide. In short, from the repository root with Docker running:
 
-| Task | Command (repository root, Docker running) |
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\generate-env.ps1 -SupremeAdmin 9876543210 -Testing
+docker compose up -d --build
+docker compose exec api npm run supreme-admin
+```
+
+On Linux the first line is `sh scripts/generate-env.sh --supreme-admin 9876543210 --testing`.
+
+This starts a **test server**: every one-time password is `123456`. Without `-Testing` it is a production server, which sends its codes through the SMSC. The phones use `http://<this computer>:4000`, the portal is at `http://localhost:8080`, and the last command shows a temporary password for it.
+
+| Task | Command |
 |---|---|
-| Create `.env` with random secrets | `powershell -ExecutionPolicy Bypass -File scripts\generate-env.ps1` (Linux: `sh scripts/generate-env.sh`) |
-| Build and start | `docker compose up -d --build` |
-| Status / logs | `docker compose ps` · `docker compose logs -f api` |
-| Make an admin | `docker compose exec api npm run make-admin -- you@example.com` (no restart needed) |
-| Wipe all records and photos (developer only) | `docker compose exec api npm run reset-data` (accounts are kept; phones re-download) |
-| Import old JSON-file data | `docker compose stop api`, then `docker compose run --rm -v ./backend-node/data:/import:ro api npm run import-json -- /import`, then `docker compose start api` (safe to repeat: existing ids are skipped) |
-| Backup / restore | `scripts\backup.ps1` · `scripts\restore.ps1 backups\<date-time>` (`.sh` on Linux) |
+| Status, logs | `docker compose ps` · `docker compose logs -f api` |
+| New password for the Supreme Admin | `docker compose exec api npm run supreme-admin` |
+| State of the database migrations | `docker compose run --rm migrate npm run migrate -- --status` |
+| Delete all records and photos (development) | `docker compose exec api npm run reset-data` (accounts stay; phones download again) |
+| Import data of the old JSON-file server | `docker compose stop api`, then `docker compose run --rm -v ./backend-node/data:/import:ro api npm run import-json -- /import`, then `docker compose start api` |
+| Back up, restore | `scripts\backup.ps1` · `scripts\restore.ps1 backups\<date-time>` (`.sh` on Linux) |
 | Offline bundle for IAF | `powershell -ExecutionPolicy Bypass -File scripts\make-bundle.ps1` → `dist\vayu-kavach-<version>.zip` |
 | Stop | `docker compose down` (**never** `down -v`: it deletes all data) |
 
-`docker-compose.override.yml` (build from source) and `docker-compose.dev.yml` (MongoDB on 127.0.0.1:27017 for running `npm start` outside Docker) are for development and are not in the bundle.
+## Running without Docker
 
-### How sync works
-Every stored record gets a global sequence number (seq) from a single in-order write queue in the server. A phone keeps a cursor (the highest seq it has) and calls `POST /api/v2/sync` with `{ cursor, epoch, records }`: the server stores the new records (duplicate ids are ignored), then returns every shared record with a higher seq, 500 at a time (`hasMore` means ask again). Because every phone reads the same ordered list, they all end up with identical data. Mental-health responses are stored but never returned. The `epoch` changes only when the data is wiped or restored; a phone that sees `reset: true` drops its copy and downloads again. Run exactly one API container: the queue is what keeps seq in order.
+For development on Windows. Needed: Node.js 22.12 or newer, JDK 17, and for the app Android Studio with an emulator, `ANDROID_HOME` and `JAVA_HOME`.
 
-In the app (from version 1.2.0) this lives in `mobile-app/src/store/syncCore.js` (pure functions, tested by `tests/app-sync.test.mjs`) and `DataContext.js`. The phone saves `{ server, cursor, epoch }` under the storage key `iaf.sync.v2`, and only after the data it describes has been written, so a crash means re-downloading a page, never skipping one. A first sync (cursor 0) or `reset: true` rebuilds the phone's copy of the shared data from the server, keeping only records still waiting to upload. Changing the server address starts again from cursor 0. The app checks `/api/rev` every 10 seconds and syncs when the server's rev or epoch differs from its own. If the server has no `/api/v2/sync` (404, older server), the app falls back to the original `/api/sync`.
+> **Important:** keep the project at a short path such as `C:\iaf`. React Native builds fail on long paths.
 
-## Windows (PowerShell) quick start
+### 1. Database and settings
 
-Prerequisites: Node 20+, JDK 17, Android Studio with the SDK, `ANDROID_HOME` and `JAVA_HOME` set, and an emulator (AVD) created.
+Any MongoDB 7 will do: installed on the computer, a container, or Atlas. As a container:
 
-> **Important:** keep the project at a short path such as `C:\iaf`. React Native native builds on Windows fail on long paths.
-
-### 1. Java engine
 ```powershell
-cd C:\iaf\analytics-java
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+docker run -d --name vayu-dev-mongo -p 127.0.0.1:27017:27017 -v vayu-dev-data:/data/db mongo:7.0.50
 ```
 
-### 2. Backend (terminal 1)
-The backend needs MongoDB. Easiest: run everything in Docker (`docker compose up -d --build`, see **Docker deployment**) and skip to step 3. To run Node directly, start only the database with `docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.dev.yml up -d mongo` and put `MONGO_HOST=127.0.0.1`, `MONGO_USER=vayu_app` and `MONGO_PASSWORD=<MONGO_APP_PASSWORD from .env>` in `backend-node\.env` (or `MONGODB_URI=` for Atlas), then:
-```powershell
-cd C:\iaf\backend-node
-npm install
-$env:API_KEY = 'choose-a-long-random-key'     # optional, recommended on shared networks
-$env:ADMIN_TOKEN = 'another-long-random-token' # optional, enables admin routes
-npm start
-```
-Check `http://localhost:4000/api/health`. Allow Node through the Windows Firewall when prompted.
+Create the file `backend-node\.env` with its address and the settings for test mode, in which every one-time password is `123456`:
 
-### 3. Mobile app on the emulator (terminal 2)
+```
+MONGODB_URI=mongodb://127.0.0.1:27017
+NODE_ENV=development
+OTP_PROVIDER=fixed
+OTP_FIXED_TEST_MODE=true
+OTP_TEST_VALUE=123456
+SUPREME_ADMIN_MOBILE_NUMBER=9876543210
+```
+
+### 2. Server, portal and emulator with one command
+
+```powershell
+cd C:\iaf
+powershell -ExecutionPolicy Bypass -File .\run-local-test.ps1 -SupremeAdmin 9876543210 -Apk C:\path\to\app-release.apk
+```
+
+The script builds the Java engine and installs packages if needed, updates the database, starts the server in test mode and the portal in windows of their own, starts the emulator, and installs the app. It prints the temporary password of the Supreme Admin and the addresses. Without `-Apk` it installs no app; `-NoEmulator` leaves out the emulator.
+
+### The same by hand
+
+```powershell
+cd C:\iaf\analytics-java ; powershell -ExecutionPolicy Bypass -File .\build.ps1
+cd C:\iaf\backend-node   ; npm ci
+npm run migrate                     # creates or updates the database layout
+npm run supreme-admin               # shows a temporary password for the portal
+npm start                           # phones' API on port 4000, admin API on 4001
+
+cd C:\iaf\vayuKavachAdmin ; npm ci  # in a second window
+npm run dev                         # portal on http://127.0.0.1:5173
+```
+
+Check `http://127.0.0.1:4000/api/health`. Allow Node through the Windows Firewall when asked, so that phones can reach it.
+
+### The app on the emulator
+
 ```powershell
 cd C:\iaf\mobile-app
-npm install
-npx expo install --fix
-npx expo run:android           # first build takes 5-15 minutes; installs a dev build on the emulator
+npm ci
+npx expo run:android           # first build takes 5-15 minutes; installs a development version
 ```
-The emulator reaches your PC's backend at `http://10.0.2.2:4000`, which is already the default. The app opens on Sign in: create an account (tap **Server** there to change the address or enter the `API_KEY` access key). To make yourself admin: `cd backend-node ; npm run make-admin -- you@example.com` (Docker: `docker compose exec api npm run make-admin -- you@example.com`); it takes effect within 15 seconds.
-Metro on Windows may not notice file edits under `C:\iaf`; restart it with `npx expo start --clear` after changing JavaScript.
 
-### 4. Build the release APK
+The emulator reaches the server on your PC at `http://10.0.2.2:4000`, which is preset. On the sign-in page, **Server** changes the address and holds the access key. Metro on Windows may not notice changes under `C:\iaf`; restart it with `npx expo start --clear`.
+
+### Build the release APK
+
 ```powershell
 cd C:\iaf\mobile-app
 npx expo prebuild --platform android --clean
 cd android
 .\gradlew.bat assembleRelease
 ```
-APK: `mobile-app\android\app\build\outputs\apk\release\app-release.apk`, signed with the permanent key in `C:\iaf\keys\` (via `plugins/withReleaseSigning.js`). **Back up that folder:** every future update must be signed with the same key. Install with `adb install -r …\app-release.apk`, or share the file (as a WhatsApp *Document*) and allow "install unknown apps".
-On a real phone, open **Settings** and set the server to your PC's Wi-Fi IP (printed by `npm start`), e.g. `http://192.168.1.5:4000`.
 
-### Other commands
-- Delete all server records and uploaded photos (accounts are kept): `docker compose exec api npm run reset-data`, or `cd backend-node ; npm run reset-data`. There is no API route for this. In the app, Settings ▸ Delete all data on this device clears only the phone.
-- Optional road demo data: `node scripts/generate-seed.mjs`, then `npm run reset-data`, then rebuild the app.
-- Ubuntu/WSL: same steps, using `./build.sh` and `./gradlew assembleRelease`.
+The result is `mobile-app\android\app\build\outputs\apk\release\app-release.apk`, signed with the permanent key in `C:\iaf\keys\`. **Back up that folder:** every update must be signed with the same key. Install it with `adb install -r …\app-release.apk`, or pass the file on and allow "install unknown apps".
 
-## API
-Kinds: `surveys`, `accidents` (road), `mentalSurveys` (mental health), `firingSurveys`, `firingReports` (inadvertent firing).
-- `GET /api/health` (adds `db.ok`; 503 while the database is unreachable) · `GET /api/rev` (`{ rev, epoch, counts }`, rev = latest seq) · `GET /api/schema`
-- `POST /api/v2/sync`: body `{ cursor, epoch?, records?: { <kind>: [records…] } }` (≤ 200 per kind). Returns `{ accepted: { <kind>: [ids] }, rejected, changes: { <shared kind>: [records…] }, cursor, hasMore, reset, epoch, rev }`; at most 500 changes per reply, never `mentalSurveys`.
-- `POST /api/sync` (original full sync, kept for app builds without v2): body `{ <kind>: [records…] }` (≤ 200 per kind). Returns stored ids, rejected records with reasons, and the complete shared collections (never `mentalSurveys`).
-- `GET /api/:kind` (mentalSurveys needs admin) · `POST /api/:kind` (insert one; existing ids are never overwritten)
-- `GET /api/insights?rank=all|Officers|Airmen&command=all|WAC…&days=0|30|90` (road)
-- `GET /api/insights/mental|firing?group=all|<rank category>&days=0|30|90`
-- `GET /api/export/:kind.csv` (mentalSurveys needs admin)
-- Accounts: `POST /api/auth/signup` · `POST /api/auth/login` (both return `{ token, user }`) · `GET`/`PATCH /api/auth/me` · `POST /api/auth/password` `{ current, next }`
-- Admin (admin account, or `X-Admin-Token`): `GET /api/admin/users`, `POST /api/admin/users/:id/reset-password` (returns a temporary password)
-- Every route except health, signup and login needs `Authorization: Bearer <token>`.
+On a real phone, tap **Server** on the sign-in page and enter the address of your PC, for example `http://192.168.1.5:4000`.
+
+**HTTPS with a certificate of an internal authority.** Android apps trust only the authorities that come with Android. Before `prebuild`, put the authority's certificate (`.crt`, `.cer` or `.pem`, never a private key) into `mobile-app\certs\`. `prebuild` then prints "The app will trust …". Without that folder the app is built as usual.
+
+### Other notes
+
+- Optional demo data for road safety: `node scripts/generate-seed.mjs`, then `npm run reset-data` in `backend-node`, then rebuild the app.
+- Ubuntu/WSL: the same steps with `./build.sh` and `./gradlew assembleRelease`.
+
+## Testing
+
+```
+node tests/run-all.js
+```
+
+runs 14 suites: sign-in, permissions, portal in a real browser, migrations, sync, security, statistics. They need a MongoDB for test databases. Preparation, results and checks by hand: [docs/TESTING.md](docs/TESTING.md).
+
+## Upgrading from version 1
+
+Version 2 replaces e-mail address and password with mobile number and one-time password. No survey, report, photo or account is lost. Accounts need a mobile number once, and app and server must be updated together. Steps: [INSTALL.md](INSTALL.md), "Upgrading". Details: [docs/DATABASE.md](docs/DATABASE.md), "Accounts from version 1".
 
 ## Troubleshooting
+
 - **`Filename longer than 260 characters` / CMake errors:** keep the project at `C:\iaf` and enable long paths.
 - **`SDK location not found`:** set `ANDROID_HOME`, or create `mobile-app\android\local.properties` with `sdk.dir=C:\\Users\\<you>\\AppData\\Local\\Android\\Sdk`.
 - **Java version errors in Gradle:** set `JAVA_HOME` to JDK 17 (or Android Studio's `jbr` folder).
-- **App shows "Offline" or "needs a valid access key":** check the backend is running, the firewall allows port 4000, and the access key in Settings matches `API_KEY`. The app keeps working on-device either way.
-- **"App not installed" when updating:** the new APK must be signed with the same key as the installed one. Uninstall the old app once if it was a debug-signed build.
+- **App says "Cannot reach the server" or "needs an access key":** check that the server is running, that the firewall allows port 4000, and that the access key matches `API_KEY`. Recording works either way.
+- **The server does not start:** it prints the reason. "The database is not up to date" means: run `npm run migrate` first. A list of settings means that a value in `.env` is wrong or that test settings are used in production.
+- **The portal answers "Requests from other sites are not allowed":** open it at the address it is offered on, not through another address or port.
+- **"App not installed" when updating:** the new APK must be signed with the same key as the installed one. Uninstall the old app once if it was a debug build; records that are still waiting on that phone are lost with it.
