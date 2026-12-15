@@ -89,7 +89,7 @@ const Themes = ({ title, sub, themes, what, color }) => (themes && themes.length
     <Bars items={themes.map(t => ({ key: t.theme, label: t.theme, value: t.pct, count: t.count, tip: { lines: [`${num(t.count)} ${what.toLowerCase()}`] } }))} color={color} label={title} />
   </ChartCard>
 ) : null);
-const Reporting = ({ r }) => <p className="muted">{pct(r.anonymousPct)} of the reports are anonymous, {pct(r.withPhotoPct)} have a photo{Number.isFinite(r.medianLagHours) ? `, and they are typically sent ${r.medianLagHours < 1 ? 'within the hour' : `after ${num(Math.round(r.medianLagHours))} hours`}` : ''}.</p>;
+const Reporting = ({ r }) => <p className="muted">{pct(r.anonymousPct)} of the reports are anonymous, {pct(r.withPhotoPct)} have a photo{Number.isFinite(r.medianLagHours) ? `, and they are typically sent ${r.medianLagHours < 1 ? 'within the hour' : `after ${plural(Math.round(r.medianLagHours), 'hour')}`}` : ''}.</p>;
 const lastCritical = (t, what) => <Stat label={`Days since the last ${what}`} value={t.daysSinceLastCritical === null ? '–' : t.daysSinceLastCritical} sub={t.daysSinceLastCritical === null ? 'none recorded' : undefined} icon="timer" />;
 
 // ---------- road safety ----------
@@ -139,7 +139,7 @@ function RoadReports({ a }) {
         <Picked title="Breakdown of reports" sub="Share of reports in each group" what="Reports" color={color} groups={split} />
         <Monthly t={a.trend} unit="accident" color={color} />
         <When t={a.temporal} unit="accident" color={color} />
-        <ChartCard title="High-risk locations" sub={`${plural(a.distinctLocations, 'location')}, most reports first${a.distinctLocations >= 3 ? `. The top ${a.concentration.topLocations} account for ${pct(a.concentration.shareOfIncidents)} of reports` : ''}`}
+        <ChartCard wide title="High-risk locations" sub={`${plural(a.distinctLocations, 'location')}, most reports first${a.distinctLocations >= 3 ? `. The top ${a.concentration.topLocations} account for ${pct(a.concentration.shareOfIncidents)} of reports` : ''}`}
           note="High risk: 3 or more reports, 2 or more with a critical one, or far more reports than other places. Elevated: 2 reports, or 1 critical report.">
           <DataTable head={['Location', 'Risk', 'Reports', 'Critical', 'Latest']} rows={a.hotspots.map(h => [h.location, <Badge key="t" tone={(TAG[h.tag] || TAG.LOW)[0]} icon={(TAG[h.tag] || TAG.LOW)[1]}>{(TAG[h.tag] || TAG.LOW)[2]}</Badge>, h.count, h.critical, day(h.latest)])} />
         </ChartCard>
