@@ -76,12 +76,13 @@ function List({ kind }) {
 }
 
 export default function Records({ kind = 'surveys' }) {
+  const { can } = useSession();
   const { data, error, reload } = useLoad(() => get('/records'), []);
   const k = data && data.kinds.find(x => x.id === kind);
   return (
     <>
       <PageHead title="Surveys and reports" sub="What people sent with the app, for Road Safety and Inadvertent Firing" />
-      <Notice icon="verified-user">Mental-health responses are anonymous and are never shown one by one, to anybody. Their group results are under <Link to="/statistics/mental">Statistics</Link>.</Notice>
+      <Notice icon="verified-user">Mental-health responses are anonymous and are never shown one by one, to anybody.{can('stats.view') ? <> Their group results are under <Link to="/statistics/mental">Statistics</Link>.</> : null}</Notice>
       {error ? <ErrorBox error={error} onRetry={reload} /> : !data ? <Loading rows={5} /> : (
         <>
           <nav className="tabs" aria-label="Kinds of records">{data.kinds.map(x => <Link key={x.id} to={'/records/' + x.id} aria-current={x.id === kind ? 'page' : undefined}><Icon name={x.module === 'road' ? 'directions-car' : 'gps-fixed'} size={20} />{x.label}</Link>)}</nav>

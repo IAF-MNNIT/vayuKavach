@@ -241,7 +241,10 @@ export default function Statistics({ module = 'road' }) {
   usePolling(reload, poll);
   const F = meta.data && meta.data.filters, s = out && out.survey, a = out && (out.accident || out.incident), schema = meta.data && meta.data.schemas[module];
   const active = module !== 'mental' && (f.days || (module === 'road' ? f.rank !== 'all' || f.command !== 'all' : f.group !== 'all'));
-  const reportsName = module === 'road' ? 'Accident reports' : 'Incident reports';
+  const parts = (
+    <Segmented label="Show" value={f.part} onChange={part => setF({ part })} options={[{ value: 'overview', label: 'Overview', icon: 'dashboard' }, { value: 'survey', label: 'Survey', icon: 'assignment' }]
+      .concat(module === 'mental' ? [] : [{ value: 'reports', label: module === 'road' ? 'Accident reports' : 'Incident reports', icon: 'report' }])} />
+  );
   let body = null;
   if (out && schema) {
     if (f.part === 'reports' && a) body = a.n ? (module === 'road' ? <RoadReports a={present(out, 'road').accident} /> : <ModuleReports a={a} module={module} />) : <Empty icon="report" title={f.days ? 'No reports in this period.' : 'No reports yet.'} />;
@@ -259,10 +262,10 @@ export default function Statistics({ module = 'road' }) {
       </PageHead>
       <nav className="tabs" aria-label="Modules">{Object.entries(MODULES).map(([id, [title, icon]]) => <Link key={id} to={'/statistics/' + id} aria-current={id === module ? 'page' : undefined}><Icon name={icon} size={20} />{title}</Link>)}</nav>
       {module === 'mental' ? <Notice icon="verified-user" tone="positive">All responses, all time. The figures change only after every {out && out.publishBatch ? out.publishBatch : 5} new responses and there are no filters, so nobody can be identified. Single answers are not shown to anybody.</Notice> : null}
-      {known ? (
+      {module === 'mental' ? parts : known ? (
         <div className="filters">
-          <Segmented label="Part" value={f.part} onChange={part => setF({ part })} options={[{ value: 'overview', label: 'Overview', icon: 'dashboard' }, { value: 'survey', label: 'Survey', icon: 'assignment' }].concat(module === 'mental' ? [] : [{ value: 'reports', label: reportsName, icon: 'report' }])} />
-          {module !== 'mental' ? <SelectField label="Period" value={String(f.days)} onChange={v => setF({ days: Number(v) })} options={(F ? F.days : [0]).map(d => ({ value: String(d), label: d ? `Last ${d} days` : 'All time' }))} /> : null}
+          {parts}
+          <SelectField label="Period" value={String(f.days)} onChange={v => setF({ days: Number(v) })} options={(F ? F.days : [0]).map(d => ({ value: String(d), label: d ? `Last ${d} days` : 'All time' }))} />
           {module === 'road' && F ? <><SelectField label="Rank" value={f.rank} onChange={rank => setF({ rank })} options={F.ranks.map(r => ({ value: r, label: r === 'all' ? 'All ranks' : r }))} /><SelectField label="Command" value={f.command} onChange={c => setF({ command: c })} options={F.commands.map(c => ({ value: c, label: c === 'all' ? 'All commands' : command(c) }))} /></> : null}
           {module === 'firing' && F ? <SelectField label="Rank" value={f.group} onChange={group => setF({ group })} options={F.groups.firing.map(g => ({ value: g, label: g === 'all' ? 'All ranks' : g }))} /> : null}
           {active ? <Button kind="quiet" icon="close" onClick={() => setF({ rank: 'all', command: 'all', group: 'all', days: 0 })}>Clear filters</Button> : null}

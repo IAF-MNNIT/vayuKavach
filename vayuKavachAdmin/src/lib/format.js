@@ -23,6 +23,7 @@ export const dayStart = (d, add = 0) => (/^\d{4}-\d\d-\d\d$/.test(d || '') ? new
 export const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(Date.now());
 
 export const mobile = m => (m ? showMobile(m) : 'No number');
+export const withMobiles = text => String(text).replace(/\+91\d{10}/g, m => showMobile(m)); // numbers inside a longer text
 export const command = c => (c ? (COMMAND_NAMES[c] ? `${COMMAND_NAMES[c]} (${c})` : c) : '–');
 export const person = p => [p.rank, p.name].filter(Boolean).join(' ') || 'Unnamed';
 export const duration = s => (s % 3600 === 0 ? plural(s / 3600, 'hour') : s % 60 === 0 ? plural(s / 60, 'minute') : plural(s, 'second'));

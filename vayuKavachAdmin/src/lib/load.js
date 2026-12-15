@@ -12,7 +12,7 @@ export function useLoad(fetcher, deps) {
     try { const data = await run.current(); if (mine === turn.current) setState({ data, error: null, loading: false, at: Date.now() }); }
     catch (error) { if (mine === turn.current) setState(s => ({ ...s, error, loading: false })); }
   }, []);
-  useEffect(() => { reload(); return () => { turn.current++; }; }, deps); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { reload(); return () => { turn.current++; }; }, deps);
   const setData = useCallback(data => { turn.current++; setState({ data, error: null, loading: false, at: Date.now() }); }, []);
   return { ...state, reload, setData };
 }

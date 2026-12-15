@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Icon from '../components/Icon.jsx';
 import { Badge, Button, Empty, ErrorBox, ExportButton, Facts, Loading, Modal, Notice, PageHead, Pager, Search, SelectField, TextField } from '../components/ui.jsx';
 import { get } from '../lib/api.js';
-import { dateTime, dayStart, exactTime, mobile, num, today } from '../lib/format.js';
+import { dateTime, dayStart, exactTime, mobile, num, today, withMobiles } from '../lib/format.js';
 import { useLoad, useSettled } from '../lib/load.js';
 import { usePageState } from '../lib/router.jsx';
 import { useSession } from '../lib/session.jsx';
@@ -13,6 +13,11 @@ const OUTCOME = { success: ['Done', 'positive', 'check'], denied: ['Refused', 'w
 export const OutcomeBadge = ({ value }) => { const [label, tone, icon] = OUTCOME[value] || [value, 'neutral']; return <Badge tone={tone} icon={icon}>{label}</Badge>; };
 const ACTION_ICON = { auth: 'login', access: 'block', admin: 'admin-panel-settings', user: 'person', stats: 'insights', record: 'assignment', audit: 'history', settings: 'settings', supreme: 'verified-user' };
 const who = a => a.name || 'Unnamed';
+// what an entry is about, unless that is the administrator's own account
+function about(e) {
+  const t = e.target, own = t && t.id && (t.id === e.actor.adminId || t.id === e.actor.userId);
+  return !t || own ? null : withMobiles(t.label || t.id || t.type);
+}
 
 // ---------- details of an entry in words ----------
 const LABEL = {
@@ -25,7 +30,7 @@ function text(v) {
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
   if (Array.isArray(v)) return v.length ? v.map(text).join(', ') : 'None';
   if (typeof v === 'object') { const set = Object.entries(v).filter(([, x]) => x !== null && x !== undefined && x !== '' && x !== 'all' && x !== 0); return set.length ? set.map(([k, x]) => `${FIELD[k] || k}: ${text(x)}`).join(', ') : 'None'; }
-  return String(v);
+  return withMobiles(v);
 }
 // the names of permissions, asked for once
 let names = null;
@@ -45,7 +50,7 @@ export function EntryDialog({ entry: e, onClose }) {
       <div className="stack">
         <Facts items={[
           ['Outcome', <OutcomeBadge key="o" value={e.outcome} />], ['Time', exactTime(e.at)], ['Administrator', who(e.actor)], e.actor.mobile ? ['Mobile number', mobile(e.actor.mobile)] : null,
-          ['Role', { supreme: 'Supreme Admin', sub: 'Sub-Admin', system: 'Server command' }[e.actor.role] || e.actor.role], e.target ? ['Concerns', e.target.label || e.target.id || e.target.type] : null, e.target && e.target.id && e.target.id !== e.target.label ? ['ID', <code key="t">{e.target.id}</code>] : null,
+          ['Role', { supreme: 'Supreme Admin', sub: 'Sub-Admin', system: 'Server command' }[e.actor.role] || e.actor.role], e.target ? ['Concerns', about(e) || 'Own account'] : null, e.target && e.target.id && e.target.id !== e.target.label ? ['ID', <code key="t">{e.target.id}</code>] : null,
         ]} />
         <h3>Details</h3><Details meta={e.meta} />
         <h3>Origin</h3><Facts items={[['Entry', `No. ${num(e.seq)}`], ['Entry ID', <code key="i">{e.id}</code>], ['Address', e.ip || '–'], ['Browser', e.userAgent || '–']]} />
@@ -64,7 +69,7 @@ export function ActivityList({ items, busy }) {
           <li key={e.id}>
             <button type="button" onClick={() => setOpen(e)}>
               <span className="activity-icon"><Icon name={ACTION_ICON[e.action.split('.')[0]] || 'history'} size={20} /></span>
-              <span className="activity-text"><strong>{e.label}</strong><span>{who(e.actor)}{e.target && e.target.label ? ` · ${e.target.label}` : ''}</span></span>
+              <span className="activity-text"><strong>{e.label}</strong><span>{[who(e.actor), about(e)].filter(Boolean).join(' · ')}</span></span>
               {e.outcome === 'success' ? null : <OutcomeBadge value={e.outcome} />}
               <time dateTime={e.at}>{dateTime(e.at)}</time>
             </button>

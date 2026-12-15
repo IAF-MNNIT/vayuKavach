@@ -134,7 +134,7 @@ export function AdminPage({ id }) {
             <Card>
               <CardHead title="Access to this portal" />
               <div className="choices">
-                {can('admins.password') ? <div><div><strong>New password</strong><p>For a forgotten password. The administrator is signed out and must choose an own one at the next sign-in.</p></div><Button kind="secondary" icon="lock-reset" onClick={() => { setPassword(''); setDialog('password'); }}>Set password</Button></div> : null}
+                {can('admins.password') ? <div><div><strong>New password</strong><p>For a forgotten password. The administrator is signed out and must choose their own at the next sign-in.</p></div><Button kind="secondary" icon="lock-reset" onClick={() => { setPassword(''); setDialog('password'); }}>Set password</Button></div> : null}
                 {can('admins.status') ? (a.status === 'active'
                   ? <div><div><strong>Deactivate</strong><p>Signed out at once and no access until activated again. Permissions are kept.</p></div><Button kind="secondary" icon="block" onClick={() => setDialog('off')}>Deactivate</Button></div>
                   : <div><div><strong>Activate</strong><p>Can sign in again with the same password and permissions.</p></div><Button icon="check-circle" onClick={() => setDialog('on')}>Activate</Button></div>) : null}

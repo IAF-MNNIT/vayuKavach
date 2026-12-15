@@ -28,13 +28,17 @@ export const IconButton = ({ icon, label, className = '', ...rest }) => (
 );
 // one of a few choices (a filter, or the parts of a page)
 export function Segmented({ label, options, value, onChange }) {
+  const id = useId();
   return (
-    <div className="segmented" role="group" aria-label={label}>
-      {options.map(o => (
-        <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          {o.icon ? <Icon name={o.icon} size={18} /> : null}<span>{o.label}</span>
-        </button>
-      ))}
+    <div className="part">
+      <span id={id}>{label}</span>
+      <div className="segmented" role="group" aria-labelledby={id}>
+        {options.map(o => (
+          <button key={String(o.value)} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
+            {o.icon ? <Icon name={o.icon} size={18} /> : null}<span>{o.label}</span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
