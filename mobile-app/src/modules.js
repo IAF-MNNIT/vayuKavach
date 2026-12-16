@@ -11,7 +11,7 @@ export const MODULES = {
     home: 'dashboard', survey: 'survey', report: 'report', insights: 'insights', draftKey: 'iaf.surveyDraft.v1', idPrefix: 'SRV',
   },
   mental: {
-    key: 'mental', title: 'Mental Health', subtitle: 'Anonymous wellbeing survey', icon: 'psychology',
+    key: 'mental', title: 'Mental Health', subtitle: 'Wellbeing survey', icon: 'psychology',
     color: MOD.mental.color, bg: MOD.mental.bg, schema: mentalSchema, surveys: 'mentalSurveys', reports: null,
     home: 'mh.home', survey: 'mh.survey', report: null, insights: 'mh.insights', draftKey: 'iaf.surveyDraft.mental.v1', idPrefix: 'MHS',
   },

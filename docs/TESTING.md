@@ -99,7 +99,7 @@ Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 16 December 2026:
 | `migrations` | 45 | 0 |
 | `app-auth` | 97 | 0 |
 | `validator-fuzz` | 100,000 records | 0 |
-| `plain-text` | 7,650 | 0 |
+| `counts` | 2,117 | 0 |
 | `parity` | 69 comparisons | 0 |
 | `api-security` | 122 | 0 |
 | `sync-v2` | 34 | 0 |
@@ -108,10 +108,14 @@ Windows 11, Node.js 26.13, Java 17.0.21, MongoDB 7.0, 16 December 2026:
 | `docker`, on Linux | 84 | 0 |
 | `docker`, on Windows | 83 | 0 |
 
+The `docker` suite ran on 15 December, before the portal image stopped copying two files it no longer needs; the changed images were then built and run with Docker Desktop (below). All other suites ran on 16 December on the final code.
+
 The release version of the app was checked by hand on an Android 17 emulator. Docker was tested with Docker Engine 29.10 and Compose 5.8 on Ubuntu, without root rights; on Windows the PowerShell scripts controlled this same engine.
 
 The offline bundle was built with both scripts (`make-bundle.sh` and `make-bundle.ps1`) and installed on an empty engine by the steps in `INSTALL.md`: signing in with random codes sent through a simulated SMSC, HTTPS, backup and restore. The same was done with the oldest supported versions, Docker Engine 24.0.9 and Compose 2.24.0.
 
 The portal's nine Excel exports were opened in Microsoft Excel 16 and compared with the CSV files of the same data: 6,448 cells, no difference. The data contained text that looks like a formula, a number or a date, as well as Hindi, emoji and line breaks.
 
-**Not tested:** sending real SMS, because the interface of the IAF SMSC is not known yet, and Docker Desktop itself.
+On 16 December the whole setup ran with Docker Desktop on Windows 11 (Engine 29.10.1, Compose 5.8.1) in test mode, with the road demo data from `scripts/generate-seed.mjs`. The release app was installed over version 1.2.1 on the Android 17 emulator and used against it: sign-in with 123456 (a 4-digit code is refused), all three modules, a mental-health survey, three firing surveys and a firing report, every statistics screen, the helpline numbers (14416 does not open the dialer, 1-800-891-4416 does). The portal was used in a browser against the same containers: first sign-in of the Supreme Admin with the change of the temporary password, dashboard, adding a user, a Sub-Admin with two permissions who cannot open or request anything else nor give themselves more, statistics of all three modules, records, downloads, activity log with "Check the log", settings, removing the Sub-Admin and the user again.
+
+**Not tested:** sending real SMS, because the interface of the IAF SMSC is not known yet.

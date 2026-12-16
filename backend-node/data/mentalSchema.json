@@ -94,7 +94,7 @@
   {
    "id": "profile",
    "title": "About You",
-   "subtitle": "Anonymous · no names or service numbers",
+   "subtitle": "Rank, age, service and posting",
    "questions": [
     {
      "id": "rankCat",

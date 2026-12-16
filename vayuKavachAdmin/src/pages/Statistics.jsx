@@ -133,7 +133,7 @@ function ModuleReports({ a, module, schema }) {
 }
 
 // ---------- the page ----------
-function Overview({ out, module, schema, go }) {
+function Overview({ out, module, schema, go, hidden }) {
   const s = out.survey, a = out.accident || out.incident, road = module === 'road';
   const serious = a && a.n ? (road ? (a.severity.find(x => x.label === 'Critical') || { count: 0 }).count : seriousCount(a.severity, schema.report.analytics.severity.criticalFrom)) : 0;
   return (
@@ -143,6 +143,7 @@ function Overview({ out, module, schema, go }) {
         {a ? <Stat label={road ? 'Accident reports' : 'Incident reports'} value={a.n || 0} icon="report" tone="critical" /> : null}
         {a && a.n ? <Stat label={road ? 'Critical' : 'Serious or fatal'} value={serious} icon="emergency" tone="critical" /> : null}
       </div>
+      {hidden ? <Notice icon="lock">{hidden}</Notice> : null}
       <Card>
         <CardHead title="More in detail" />
         <div className="choices">
@@ -175,9 +176,10 @@ export default function Statistics({ module = 'road' }) {
   if (out && schema) {
     if (f.part === 'reports' && a) body = a.n ? (module === 'road' ? <RoadReports a={a} /> : <ModuleReports a={a} module={module} schema={schema} />) : <Empty icon="report" title={f.days ? 'No reports in this period.' : 'No reports yet.'} />;
     else if (!s.n && module === 'mental') body = <><Empty icon="lock" title="No figures yet">{mentalNotYet(out)}</Empty></>;
-    else if (s.suppressed) body = <Empty icon="lock" title={`Results are hidden until at least ${s.minCell} responses ${active ? 'match these filters' : 'are in'}.`}>Currently {s.n}. This protects the anonymity of the people who answered.</Empty>;
+    // too few survey responses: the survey figures are hidden, the overview still shows the reports
+    else if (s.suppressed && f.part === 'survey') body = <Empty icon="lock" title={`Results are hidden until at least ${s.minCell} responses ${active ? 'match these filters' : 'are in'}.`}>Currently {s.n}. This protects the anonymity of the people who answered.</Empty>;
     else if (f.part === 'survey') body = !s.n ? <Empty icon="assignment" title={active ? 'No survey responses match these filters.' : 'No survey responses yet.'} /> : module === 'road' ? <RoadSurvey s={s} /> : <ModuleSurvey s={s} schema={schema} module={module} />;
-    else body = <Overview out={out} module={module} schema={schema} go={part => setF({ part })} />;
+    else body = <Overview out={out} module={module} schema={schema} go={part => setF({ part })} hidden={s.suppressed ? `Survey results are hidden until at least ${s.minCell} responses ${active ? 'match these filters' : 'are in'} (currently ${s.n}).` : null} />;
   }
   return (
     <>
