@@ -1,12 +1,12 @@
 # Vayu Kavach (वायु कवच): Road Safety, Mental Health & Inadvertent Firing
 
-*Vayu Kavach* ("air shield") collects safety surveys and incident reports and turns them into statistics and plain-English findings. It consists of an Android app, a server and **vayuKavachAdmin**, the web portal for administrators. The app's Home screen offers three independent modules:
+*Vayu Kavach* ("air shield") collects safety surveys and incident reports and turns them into statistics: how many people gave each answer, and how many reports there are by kind, place and time. It consists of an Android app, a server and **vayuKavachAdmin**, the web portal for administrators. The app's Home screen offers three independent modules:
 
 | Module | Survey | Incident reporting | Analytics |
 |---|---|---|---|
-| **Road Safety** | RTA-26 driver questionnaire (20 questions from the paper form) | 3rd-party road-accident reports | Personal Risk Index, inside vs outside campus, hotspots, timing, trends |
-| **Mental Health** | MHW-26 anonymous wellbeing survey (14 questions) | none (survey only) | Distress and Support-gap indices, sources of stress, stigma, help-seeking |
-| **Inadvertent Firing** | WHS-26 weapon-handling survey (14 questions) | Accidental-discharge incident reports | Equipment-risk and Unsafe-practice indices, perceived causes, incident causes, clearing-drill risk |
+| **Road Safety** | RTA-26 driver questionnaire (20 questions from the paper form) | 3rd-party road-accident reports | Answers per question, safe habits inside and outside campus, reports by severity, place, time and month |
+| **Mental Health** | MHW-26 anonymous wellbeing survey (14 questions) | none (survey only) | Answers per question: stress, sources of stress, support, stigma, help-seeking |
+| **Inadvertent Firing** | WHS-26 weapon-handling survey (14 questions) | Accidental-discharge incident reports | Answers per question, reports by outcome, weapon, activity, cause, time and month |
 
 Each module has its own questions, records and analytics; they do not share data.
 
@@ -38,12 +38,15 @@ Users sign in to the app with their mobile number and a one-time password sent b
 
 The JavaScript engine (`mobile-app/src/engine`) and the Java engine are line-for-line ports of each other. **If you change engine logic, change both.** `tests/parity.test.js` compares them: for version 2.0.0 they gave identical output (to 1e-9) on 300 random datasets, including malformed input.
 
-## Statistics computed (classical statistics only, no AI/ML)
+## Statistics
 
-- **Road survey:** Wilson 95% CIs, t-based CIs, top-2-box / net scores, Tastle–Wierman consensus, Cronbach α, Spearman matrix, Wilcoxon signed-rank, sign and McNemar tests (inside vs outside campus), Personal Risk Index with Kruskal–Wallis and Mann–Whitney, knowing–doing gap, χ² tests with Cramér V, multi-select lift, theme coding, Benjamini–Hochberg FDR.
-- **Mental Health and Inadvertent Firing surveys:** 0–100 composite indices (reverse-scored items, Cronbach α, bands), index by group (Kruskal–Wallis, ε²), ordinal trends (Spearman), drivers (which items move with the index), ranked statements by "concern" share with Wilson CIs, full Likert distributions, multi-select shares and co-occurrence, theme coding of comments, BH-FDR over the test battery, and threshold alerts defined in the schema.
-- **Accident and incident reports:** severity-weighted harm, breakdowns with CIs, circular time-of-day statistics (Rayleigh test), peak window, after-dark binomial test, monthly OLS trend, last-30 vs previous-30, relative risk (Katz CI, Fisher exact), road hotspots (Poisson).
-- Rule-based **plain-English insights**, prioritised, each with its statistical evidence.
+The statistics are counts of what people entered, nothing calculated on top of it:
+
+- **Surveys:** how many people gave each answer to each question, and the share of them. For statements answered on a scale of 1 to 5, the number of people for each point of the scale and the share at one end (for example "major or very major cause"). For the road survey also the share who give the safe answer on each habit inside and outside campus.
+- **Accident and incident reports:** reports by severity or outcome and by each field of the report form, people injured (and rounds fired), reports by location, by hour, part of the day and day of the week (Indian time), and per month for the last 6 months.
+- **Privacy:** mental-health results are published in steps of 5 responses, without filters. Survey results of a module stay hidden while fewer people than the module's minimum have answered.
+
+There are no scores, statistical tests, confidence intervals, themes of written comments or generated findings. Written comments of surveys are never part of the statistics.
 
 ## Security
 

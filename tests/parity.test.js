@@ -22,7 +22,7 @@ function diff(j, n) {
   return out;
 }
 const runs = +(process.argv[2] || 100), start = +(process.argv[3] || 5000);
-let bad = 0, negDays = 0, futureSeen = 0;
+let bad = 0, futureSeen = 0;
 const SIZES = [0, 1, 2, 3, 4, 5, 7, 12, 25, 60, 150];
 for (let i = 0; i < runs; i++) {
   const seed = start + i, m = i % 2 ? 'firing' : 'mental';
@@ -33,8 +33,6 @@ for (let i = 0; i < runs; i++) {
   spawnSync('node', [path.join(P, 'gen.mjs'), SCH[m], String(seed), String(ns), String(nr), pre, String(now), junk], { encoding: 'utf8' });
   const js = run('node', [path.join(P, 'run-module.mjs'), SCH[m], pre + '_s.json', pre + '_r.json', String(now), group, String(days)]);
   const jv = run('java', ['-jar', JAR, '--module', m, '--schema', SCH[m], '--surveys', pre + '_s.json', '--reports', pre + '_r.json', '--now', new Date(now).toISOString(), '--group', group, '--days', String(days)]);
-  const t = js.incident && js.incident.trend;
-  if (t && (t.daysSinceLast < 0 || (t.daysSinceLastCritical !== null && t.daysSinceLastCritical < 0))) negDays++;
   if (JSON.parse(fs.readFileSync(pre + '_r.json', 'utf8')).some(r => Date.parse(r.incidentAt) > now)) futureSeen++;
   const d = diff(js, jv);
   if (d.length) { bad++; console.log(`MISMATCH run ${i} seed ${seed} ${m} ns=${ns} nr=${nr} junk=${junk} group=${group} days=${days}`); d.slice(0, 4).forEach(x => console.log('   ', x)); }
@@ -49,6 +47,6 @@ for (const rank of ['all', 'Officers', 'Airmen']) for (const days of [0, 30, 90]
   const jv = run('java', ['-jar', JAR, '--surveys', RS, '--accidents', RA, '--now', new Date(now).toISOString(), '--rank', rank, '--days', String(days)]);
   const d = diff(js, jv); if (d.length) { roadBad++; console.log('ROAD MISMATCH', rank, days); d.slice(0, 4).forEach(x => console.log('   ', x)); }
 }
-console.log(`generic modules: ${runs} runs, ${bad} mismatches; runs with future-dated reports: ${futureSeen}; negative day counts: ${negDays}`);
+console.log(`generic modules: ${runs} runs, ${bad} mismatches; runs with future-dated reports: ${futureSeen}`);
 console.log(`road (seed data): ${roadRuns} runs, ${roadBad} mismatches`);
-process.exit(bad || roadBad || negDays ? 1 : 0);
+process.exit(bad || roadBad ? 1 : 0);

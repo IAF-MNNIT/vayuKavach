@@ -1,12 +1,10 @@
 // The first page: people, the three modules and the latest activity. The server sends only the parts the administrator
 // may see, and every figure is counted or computed for this request.
-import { present } from '@app/display';
-import { plainInsights } from '@app/plain';
 import Icon from '../components/Icon.jsx';
 import { Badge, Button, Card, CardHead, Empty, ErrorBox, Loading, PageHead, Stat } from '../components/ui.jsx';
 import { Columns, MODULE_COLOR } from '../components/charts.jsx';
 import { ActivityList } from './Audit.jsx';
-import { TrendBadges, monthNames } from './Statistics.jsx';
+import { monthNames } from './Statistics.jsx';
 import { get } from '../lib/api.js';
 import { dateTime, person, plural, time } from '../lib/format.js';
 import { useLoad, usePolling } from '../lib/load.js';
@@ -16,7 +14,6 @@ import { useSession } from '../lib/session.jsx';
 const ICON = { road: 'directions-car', mental: 'psychology', firing: 'gps-fixed' };
 
 function Module({ m }) {
-  const top = m.insights ? plainInsights(present({ insights: m.insights }, m.id).insights.top).filter(i => !/-s-empty$|^[as]-empty$/.test(i.id))[0] : null;
   return (
     <Card className="module">
       <div className="module-head"><span className={`module-icon is-${m.id}`}><Icon name={ICON[m.id]} size={24} /></span><h3>{m.title}</h3></div>
@@ -24,10 +21,9 @@ function Module({ m }) {
         <div><strong>{m.surveys}</strong><span>survey {m.surveys === 1 ? 'response' : 'responses'}</span></div>
         {m.reports !== null ? <div><strong>{m.reports}</strong><span>{m.reports === 1 ? 'report' : 'reports'}</span></div> : null}
       </div>
-      {m.engineUnavailable ? <p className="muted">The statistics engine is not available, so there are no findings right now.</p> : null}
+      {m.engineUnavailable ? <p className="muted">The statistics engine is not available, so there are no figures right now.</p> : null}
       {m.publishBatch ? <p className="muted">{m.published} of {m.surveys} are in the figures. They are published after every {m.publishBatch} responses, so nobody can be identified.</p> : null}
-      {m.trend ? <div><h4>Reports per month</h4><Columns values={m.trend.counts} labels={monthNames(m.trend.months)} names={monthNames(m.trend.months, true)} unit="report" color={MODULE_COLOR[m.id]} height={84} label={`${m.title}: reports per month`} /><TrendBadges trend={m.trend} /></div> : null}
-      {top ? <div className="module-top"><h4>Most important finding</h4><p>{top.title}</p></div> : null}
+      {m.byMonth ? <div><h4>Reports per month</h4><Columns values={m.byMonth.counts} labels={monthNames(m.byMonth.months)} names={monthNames(m.byMonth.months, true)} unit="report" color={MODULE_COLOR[m.id]} height={84} label={`${m.title}: reports per month`} /></div> : null}
       <Link to={`/statistics/${m.id}`} className="more-link">Open the statistics<Icon name="chevron-right" size={18} /></Link>
     </Card>
   );

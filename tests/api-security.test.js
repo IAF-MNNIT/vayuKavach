@@ -209,7 +209,7 @@ function validAccident(extra) {
   { const rv = await req('GET', '/api/rev'); const total = rv.json.counts.mentalSurveys; const x = await req('GET', '/api/insights/mental');
     ok(x.json && x.json.survey.n === total - (total % 5), 'mental results published in batches of 5 (' + (x.json && x.json.survey.n) + ' of ' + total + ')');
     ok(x.json && x.json.publishBatch === 5 && x.json.received === total, 'mental results say the batch size and how many responses arrived', x.json && (x.json.publishBatch + '/' + x.json.received));
-    ok(x.json && (x.json.survey.indices || []).every(ix => ix.values === undefined), 'mental results carry no per-respondent index scores'); }
+    ok(x.json && x.json.survey.indices === undefined && x.json.insights === undefined, 'mental results carry no scores and no findings, only counts'); }
   { const x = await req('GET', '/api/insights/MENTAL'); const h = await req('GET', '/api/health'); ok(x.status === 404 && h.status === 200, 'uppercase module path is 404 and the server stays up', x.status + '/' + h.status); }
   { const x = await req('GET', '/api/MENTALSURVEYS'); ok(x.status === 404, 'routes are case-sensitive (no admin-gate bypass)', String(x.status)); }
   r = await req('GET', '/api/insights/firing'); ok(r.status === 200 && r.json.engine === 'java' && r.json.incident.n >= 1, 'firing insights OK', r.txt.slice(0, 160));

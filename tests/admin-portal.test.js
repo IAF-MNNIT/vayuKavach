@@ -258,7 +258,7 @@ suite('Admin portal tests', async () => {
   r = await reader.get('/stats/mental'); ok(r.status === 200 && r.json.survey.n === 0 && r.json.received === 4 && r.json.publishBatch === 5, 'four mental-health responses: nothing is published yet', r.text.slice(0, 200));
   await push({ mentalSurveys: times(3, MAKERS.mentalSurveys, () => ({ comments: 'PRIVATE-MIND-TEXT' })) });
   r = await reader.get('/stats/mental'); ok(r.status === 200 && r.json.survey.n === 5 && r.json.received === 7 && !r.json.survey.suppressed, 'seven responses: the first five are published', r.text.slice(0, 200));
-  ok(!/PRIVATE-MIND-TEXT|MHS-/.test(r.text) && r.json.survey.indices.every(i => !i.values), 'without comments, ids or single scores');
+  ok(!/PRIVATE-MIND-TEXT|MHS-/.test(r.text) && !/"(indices|values|mean|insights)"/.test(r.text), 'without comments, ids, scores or findings: counts only', r.text.slice(0, 200));
   for (const q of ['group=Officer', 'days=30', 'days=7', 'group=all&days=90']) {
     r = await reader.get('/stats/mental?' + q); ok(r.status === 400, 'no mental-health figures by group or period: ' + q, r.text);
     r = await reader.get(`/stats/mental/export?${q}&format=json`); ok(r.status === 400, 'nor as an export: ' + q, r.text.slice(0, 100));
@@ -305,7 +305,7 @@ suite('Admin portal tests', async () => {
   for (const m of ['road', 'mental', 'firing']) {
     const x = await reader.get(`/stats/${m}/export?format=xlsx`), sheets = parts(x.buffer), all = Object.values(sheets).join('');
     ok(x.status === 200 && Object.keys(sheets).length >= 8 && !/<f>/.test(all) && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(all), m + ' statistics as an Excel file, without formulas or quotes', x.status + ' ' + Object.keys(sheets).length);
-    const c = await reader.get(`/stats/${m}/export?format=csv`), j = await reader.get(`/stats/${m}/export?format=json`); ok(c.status === 200 && c.text.includes('Findings') && j.status === 200 && j.json.survey && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(c.text + j.text), m + ' statistics as CSV and JSON', c.status + ' ' + j.status);
+    const c = await reader.get(`/stats/${m}/export?format=csv`), j = await reader.get(`/stats/${m}/export?format=json`); ok(c.status === 200 && c.text.includes('Overview') && !c.text.includes('Findings') && j.status === 200 && j.json.survey && !/PRIVATE-MIND|QUOTED-TEXT|@SUM|HYPERLINK/.test(c.text + j.text), m + ' statistics as CSV and JSON', c.status + ' ' + j.status);
   }
   { // the engine counts weekdays from Sunday, in Indian time
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], on = days.map(() => 0);

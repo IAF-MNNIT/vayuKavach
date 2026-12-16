@@ -9,8 +9,6 @@ import { Card, IconButton } from './ui.jsx';
 import { num, pct } from '../lib/format.js';
 
 export const MODULE_COLOR = { road: '#1D4ED8', mental: '#0F766E', firing: '#4D5B23' };
-// from low to high, for the bands of a score
-export const RAMP = { road: ['#93A8F8', '#4F6FE6', '#00308F'], mental: ['#5FBFB3', '#12897F', '#0B4F4A'], firing: ['#A3B06B', '#6E7F35', '#3A4519'] };
 const INSIDE = '#1D4ED8', OUTSIDE = '#C2410C';
 const sum = a => a.reduce((x, y) => x + y, 0);
 
@@ -146,18 +144,3 @@ export function InsideOutside({ rows, label }) {
   );
 }
 
-// People in bands from low to high. parts: [{ label, range, count }]
-export function Bands({ parts, colors, label }) {
-  const show = useContext(TipContext), total = sum(parts.map(p => p.count));
-  const share = p => (total ? p.count / total : 0);
-  return (
-    <div role="group" aria-label={label}>
-      <div className="bands">
-        {parts.map((p, i) => (p.count ? <span key={p.label} style={{ flexGrow: p.count, background: colors[i] }} {...mark(show, { value: pct(share(p)), label: p.label, lines: [p.range, `${num(p.count)} of ${num(total)} people`] })} /> : null))}
-      </div>
-      <ul className="band-list">
-        {parts.map((p, i) => <li key={p.label}><i style={{ background: colors[i] }} /><span>{p.label}<small>{p.range}</small></span><strong>{pct(share(p))}</strong><small>{num(p.count)}</small></li>)}
-      </ul>
-    </div>
-  );
-}

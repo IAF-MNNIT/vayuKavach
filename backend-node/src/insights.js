@@ -59,8 +59,6 @@ async function generic(m, query) {
   let out = await engine({ module: m, rev, group, days, files: { schema: M.schema, surveys, reports } });
   if (m === 'mental') {
     out = structuredClone(out); // the engine's cached answer stays as it is
-    // group results only: drop each respondent's index score, which nobody needs
-    if (out.survey && Array.isArray(out.survey.indices)) out.survey.indices.forEach(ix => { delete ix.values; });
     // lets the app explain why the figures move only every MENTAL_BATCH responses (a counter, never content)
     out.publishBatch = MENTAL_BATCH;
     out.received = Math.max(received, (out.survey && out.survey.n) || 0);

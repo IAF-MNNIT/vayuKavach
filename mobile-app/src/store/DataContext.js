@@ -15,7 +15,6 @@ import { analyzeModule } from '../engine/generic';
 import { api, setApiKey, hasSession } from './api';
 import { SIGNED_OUT, syncError, retryMinutes } from './authCore';
 import { MODULES } from '../modules';
-import { present } from '../display';
 import seedSurveys from '../data/seedSurveys.json';
 import seedAccidents from '../data/seedAccidents.json';
 import { KINDS, SHARED, PHOTO_KINDS, START, markSynced, emptyData, isPending, cleanPos, posFor, buildPayload, applyV2, applyLegacy, validV2 } from './syncCore';
@@ -31,7 +30,8 @@ const PHOTO_PREFIX = 'iaf.photo.';
 const photoKey = (kind, id) => PHOTO_PREFIX + kind + '.' + id;
 const K_SETTINGS = 'iaf.settings.v1';
 // the last mental-health statistics the server published (group results only, never responses): shown offline
-const K_MENTAL_PUBLISHED = 'iaf.mental.published.v1';
+// v2: figures in the format of statistics engine 2 (plain counts); what an older app version stored is dropped
+const K_MENTAL_PUBLISHED = 'iaf.mental.published.v2', K_MENTAL_PUBLISHED_OLD = 'iaf.mental.published.v1';
 export const DEFAULT_SERVER = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const Ctx = createContext(null);
 
@@ -110,7 +110,7 @@ export function DataProvider({ children }) {
       } catch (e) { blocked.current.settings = true; }
       try { const raw = await AsyncStorage.getItem(K_SYNC); if (raw) { let p = null; try { p = JSON.parse(raw); } catch (e) { /* corrupt: start from 0 */ } pos.current = cleanPos(p); savedPos.current = raw; } }
       catch (e) { /* unreadable: start from 0, the first sync downloads everything again */ }
-      try { const raw = await AsyncStorage.getItem(K_MENTAL_PUBLISHED); const p = raw ? JSON.parse(raw) : null; if (p && p.data && p.data.survey) setMentalPublished(p); }
+      try { AsyncStorage.removeItem(K_MENTAL_PUBLISHED_OLD).catch(() => {}); const raw = await AsyncStorage.getItem(K_MENTAL_PUBLISHED); const p = raw ? JSON.parse(raw) : null; if (p && p.data && p.data.survey) setMentalPublished(p); }
       catch (e) { /* missing or corrupt: fetched again at the next sync */ }
       latest.current.data = d;
       setData(d);
@@ -178,10 +178,9 @@ export function DataProvider({ children }) {
   }, []);
   const filterKeyOf = (m, f) => m === 'road' ? `${f.rankGroup}|${f.command}|${f.days}` : `${f.group}|${f.days}`;
   const pick = (m, localRes, f) => { const r = remote[m]; return r && r.key === filterKeyOf(m, f) && r.sig === sigOf(m, data) ? r.data : localRes; };
-  // present() hides the metrics the screens no longer show (see src/display.js)
-  const insights = present(pick('road', local, filters), 'road');
-  const mentalInsights = present(mentalPublished ? mentalPublished.data : noMental, 'mental');
-  const moduleInsights = m => m === 'mental' ? mentalInsights : m === 'firing' ? present(pick('firing', localFiring, modFilters.firing), 'firing') : insights;
+  const insights = pick('road', local, filters);
+  const mentalInsights = mentalPublished ? mentalPublished.data : noMental;
+  const moduleInsights = m => m === 'mental' ? mentalInsights : m === 'firing' ? pick('firing', localFiring, modFilters.firing) : insights;
 
   // ---------- server sync ----------
   const fetchRemote = useCallback(async (base, m) => {
@@ -193,9 +192,7 @@ export function DataProvider({ children }) {
       const res = m === 'road' ? await api.insights(base, flt) : await api.moduleInsights(base, m, flt);
       if (m === 'mental') {
         if (!res || !res.survey) return;
-        // keep group results only (older servers also sent each respondent's index score)
-        const data = Object.assign({}, res, { survey: Object.assign({}, res.survey, { indices: (res.survey.indices || []).map(ix => { const o = Object.assign({}, ix); delete o.values; return o; }) }) });
-        const p = { data, at: Date.now() };
+        const p = { data: res, at: Date.now() };
         setMentalPublished(p);
         AsyncStorage.setItem(K_MENTAL_PUBLISHED, JSON.stringify(p)).catch(() => {});
         return;

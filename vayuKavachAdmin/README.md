@@ -36,7 +36,7 @@ In an installation, the Docker image `vayu-admin` (`../docker/portal/Dockerfile`
 | `src/lib/load.js` | Loading and the regular refresh |
 | `src/styles.css` | Colours, spacing and type, matching the app |
 
-Three files are shared with the app (`@app` is `../mobile-app/src`): `plain.js` and `display.js` for the wording of findings, `store/authCore.js` for the rules about numbers and personal details. This keeps both consistent.
+One file is shared with the app (`@app` is `../mobile-app/src`): `store/authCore.js`, for the rules about mobile numbers and personal details. This keeps both consistent.
 
 ## Rules to keep
 

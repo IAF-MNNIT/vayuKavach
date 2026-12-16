@@ -4,8 +4,6 @@ import { showMobile, COMMAND_NAMES } from '@app/store/authCore';
 const whole = new Intl.NumberFormat('en-IN');
 export const num = v => (typeof v === 'number' && Number.isFinite(v) ? whole.format(v) : '–');
 export const pct = v => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v * 100) + '%' : '–');
-// a 0-100 score to one decimal, rounded down, so that 49.96 never looks as if it had reached the limit of 50
-export const score = v => (typeof v === 'number' && Number.isFinite(v) ? (Math.floor(v * 10 + 1e-9) / 10).toFixed(1) : '–');
 export const plural = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 
 // times in India, wherever the computer thinks it is: the phones and the statistics count in Indian time too

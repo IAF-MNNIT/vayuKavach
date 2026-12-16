@@ -2,8 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, View, Text, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useData, newId } from '../store/DataContext';
-import { PAIRS, riskOf } from '../engine/survey';
-import { indexScore, bandIndex } from '../engine/generic';
 import { C, F, S, R, DIV } from '../theme';
 import { AppHeader, Button, Icon, PressableScale, Chip, tap, Card } from '../components/ui';
 import { MODULES } from '../modules';
@@ -11,7 +9,7 @@ import { Confetti, SuccessCheck, useBackGuard } from '../components/motion';
 import { KeyboardScroll } from '../components/KeyboardScroll';
 import { HelplineCard } from '../components/Helpline';
 import UploadStatus from '../components/UploadStatus';
-import { withHelpline, EMERGENCY_NUMBER } from '../brand';
+import { withHelpline } from '../brand';
 
 // list of answer keys a question needs, with required flag
 function fieldsOf(q) {
@@ -110,21 +108,14 @@ export default function SurveyScreen({ go, module = 'road' }) {
     AsyncStorage.removeItem(DRAFT).catch(() => {});
     tap('success');
     if (module !== 'road') {
-      // Mental health: decide here whether to offer the helpline, and keep only that yes/no. The answers
-      // themselves are not kept by this screen once submitted (on a shared phone the next person must not see them).
-      const selfHarm = module === 'mental' && typeof rec.selfharm === 'string' && rec.selfharm !== 'No, not at all';
-      const high = ((schema.analytics && schema.analytics.indices) || []).some(ix => {
-        const v = indexScore(ix, rec);
-        return v !== null && ix.bands[bandIndex(ix.bands, v)].tone === 'critical';
-      });
+      // the answers are not kept by this screen once submitted (on a shared phone the next person must not see them)
       addRecord(M.surveys, rec);
-      setDone({ id: rec.id, needSupport: module === 'mental' && (selfHarm || high) });
+      setDone({ id: rec.id });
       setA({});
       return;
     }
     addSurvey(rec);
-    // personal feedback: habits that slip outside campus
-    setDone({ id: rec.id, gaps: PAIRS.filter(p => riskOf(p, Number(rec[p.outside])) - riskOf(p, Number(rec[p.inside])) >= 0.25).map(p => p.label) });
+    setDone({ id: rec.id });
   };
 
   const again = () => { loaded.current = true; setDone(null); setA({}); setStep(0); };
@@ -156,7 +147,7 @@ export default function SurveyScreen({ go, module = 'road' }) {
         <Animated.View style={{ gap: S.lg, transform: [{ translateX: slide }] }}>
           {step === 0 ? (
             <View style={{ gap: S.md }}>
-              <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}<Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} {schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
+              <Card><Text style={F.body}><Text style={{ fontWeight: '700', color: C.text }}>Purpose: </Text>{schema.meta.purpose}{'\n'}{schema.meta.confidentiality ? <><Text style={{ fontWeight: '700', color: C.text }}>Confidentiality: </Text>{schema.meta.confidentiality} </> : null}{schema.meta.instructions} An asterisk (*) indicates mandatory questions.</Text></Card>
               {schema.meta.helpline ? <HelplineCard title="Support is available" body={withHelpline(schema.meta.helpline)} /> : null}
             </View>
           ) : null}
@@ -307,11 +298,6 @@ function Completion({ done, go, onAgain }) {
         <Text style={F.headline}>Survey recorded</Text>
         <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response counts in the statistics as soon as the server has it.</Text>
         <UploadStatus kind="surveys" id={done.id} go={go} />
-        <Card style={{ alignSelf: 'stretch', gap: S.sm }} accent={done.gaps.length ? C.warning : C.success}>
-          <Text style={F.label}>YOUR SAFETY HABITS: INSIDE VS OUTSIDE CAMPUS</Text>
-          {done.gaps.length ? <Text style={[F.body, { color: C.text }]}>Your habits slip outside campus for: <Text style={{ fontWeight: '700' }}>{done.gaps.join(', ')}</Text>. The same rules protect you on leave.</Text>
-            : <Text style={[F.body, { color: C.success }]}>Your safety habits stay consistent inside and outside campus. Well done.</Text>}
-        </Card>
         <Button title="View Data Insights" icon="insights" onPress={() => go('insights', { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />
         <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />
         <Button title="Return to Dashboard" variant="ghost" onPress={() => go('dashboard')} style={{ alignSelf: 'stretch' }} />
@@ -338,19 +324,14 @@ function GenericCompletion({ done, go, M, module, onAgain }) {
     <View style={{ flex: 1 }}>
       <AppHeader kicker={M.schema.meta.shortTitle} title="Submission complete" onBack={() => go(M.home)} />
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
-        {done.needSupport ? (
-          <View style={{ alignSelf: 'stretch' }}>
-            <HelplineCard solid title="You don't have to deal with this alone"
-              body={`Your answers suggest things are hard right now. Talking to someone helps: call the helpline below, or speak to your unit Medical Officer. If you are in immediate danger, call ${EMERGENCY_NUMBER}.`} />
-          </View>
-        ) : null}
         <SuccessCheck color={mental ? '#0F766E' : C.success} bg={mental ? '#CCFBF1' : C.successContainer} />
         <Text style={F.headline}>Response recorded</Text>
         {mental
-          ? <Text style={[F.body, { textAlign: 'center' }]}>Your response is anonymous: it is uploaded without your name, removed from this phone once the server has it, and only ever reported as group statistics.</Text>
+          ? <Text style={[F.body, { textAlign: 'center' }]}>Thank you for taking part. Your response has been recorded.</Text>
           : <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Your response counts in the statistics as soon as the server has it.</Text>}
-        <UploadStatus kind={M.surveys} id={done.id} anonymous={mental} go={go} />
-        {mental ? <Text style={[F.labelSm, { textAlign: 'center' }]}>For privacy, statistics update after every {mh.batch} responses, so no one's answers can be singled out. Yours is counted once its group of {mh.batch} is complete.</Text> : null}
+        <UploadStatus kind={M.surveys} id={done.id} go={go} />
+        {mental ? <Text style={[F.labelSm, { textAlign: 'center' }]}>Statistics update after every {mh.batch} responses.</Text> : null}
+        {mental && M.schema.meta.helpline ? <View style={{ alignSelf: 'stretch' }}><HelplineCard title="Support is available" body={withHelpline(M.schema.meta.helpline)} /></View> : null}
         <Button title="View Data Insights" icon="insights" onPress={() => go(M.insights, { tab: 'survey' })} style={{ alignSelf: 'stretch' }} />
         {M.report ? <Button title="Report an Inadvertent Firing" icon="report" variant="alert" onPress={() => go(M.report)} style={{ alignSelf: 'stretch' }} /> : null}
         <Button title="Fill another response" icon="refresh" variant="secondary" onPress={onAgain} style={{ alignSelf: 'stretch' }} />

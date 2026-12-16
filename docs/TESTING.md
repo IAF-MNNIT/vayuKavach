@@ -47,7 +47,7 @@ The last lines list every suite with its result. The exit code is 0 only if all 
 | `http-abuse` | Damaged, oversized and nested requests, random content, many requests at once |
 | `validator-fuzz` | 100,000 random records: never a crash, nothing outside the rules accepted, no valid record refused |
 | `parity` | The Java engine and the app's JavaScript engine give the same numbers |
-| `plain-text` | Findings shown to users contain no statistical jargon |
+| `counts` | The statistics are counts only: every figure adds up, nothing else is calculated, no written comment appears |
 | `docker` | The installation as in `INSTALL.md`: settings file, order of starting, what can be reached from outside, test mode, HTTPS, backup and restore |
 
 Each suite can also be started alone, for example `node tests/auth-otp.test.js`. The four suites `api-security`, `sync-v2`, `app-sync` and `http-abuse` then need the address of a running test server in `IAF_API`, and its access key as argument. They write test data. `run-all.js` gives each of them a server of its own.

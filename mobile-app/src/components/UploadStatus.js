@@ -18,18 +18,18 @@ export function uploadState(data, sync, kind, id) {
 
 const GENERIC_OFFLINE = /^Offline|^Connection lost/;
 
-export default function UploadStatus({ kind, id, anonymous, go }) {
+export default function UploadStatus({ kind, id, go }) {
   const { data, sync } = useData();
   const { ended, signInAgain } = useAuth();
   const s = uploadState(data, sync, kind, id);
   if (ended && (s.state === 'offline' || s.state === 'sending')) s.state = 'signin';
   if (s.state === 'gone') return null;
-  const what = anonymous ? 'Your response' : kind === 'accidents' || kind === 'firingReports' ? 'Your report' : 'Your response';
+  const what = kind === 'accidents' || kind === 'firingReports' ? 'Your report' : 'Your response';
   const look = {
-    sending: { tone: TONE.info, title: 'Sending…', body: anonymous ? 'Your response is being sent anonymously.' : 'Sending to the command server.' },
-    sent: { tone: TONE.positive, icon: 'cloud-done', title: anonymous ? 'Your response was sent anonymously' : `${what} was sent to the command server`, body: anonymous ? 'Nothing of it is kept on this phone.' : null },
-    offline: { tone: TONE.warning, icon: 'cloud-off', title: 'Saved on this phone, it will be sent automatically when you are back online', body: sync.message && !GENERIC_OFFLINE.test(sync.message) ? sync.message : (anonymous ? 'It stays only until it is sent, and is then removed from this phone.' : null) },
-    signin: { tone: TONE.warning, icon: 'lock-clock', title: 'Saved on this phone, it will be sent after you sign in again', body: anonymous ? 'It stays only until it is sent, and is then removed from this phone.' : 'Your session has ended.' },
+    sending: { tone: TONE.info, title: 'Sending…', body: 'Sending to the command server.' },
+    sent: { tone: TONE.positive, icon: 'cloud-done', title: `${what} was sent to the command server`, body: null },
+    offline: { tone: TONE.warning, icon: 'cloud-off', title: 'Saved on this phone, it will be sent automatically when you are back online', body: sync.message && !GENERIC_OFFLINE.test(sync.message) ? sync.message : null },
+    signin: { tone: TONE.warning, icon: 'lock-clock', title: 'Saved on this phone, it will be sent after you sign in again', body: 'Your session has ended.' },
     rejected: { tone: TONE.critical, icon: 'error-outline', title: `The server did not accept ${what.toLowerCase()}`, body: s.reason },
   }[s.state];
   return (

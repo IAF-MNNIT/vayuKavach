@@ -148,7 +148,7 @@ route('get', '/dashboard', 'signed-in', async req => {
       const [s, r] = kinds[m], base = { id: m, title: statistics.TITLES[m], surveys: counts[s], reports: r ? counts[r] : null };
       try {
         const x = await statistics.result(m, {}), rep = x.accident || x.incident;
-        return Object.assign(base, { insights: x.insights, trend: rep && rep.trend ? { months: rep.trend.months, counts: rep.trend.counts, last30: rep.trend.last30, prev30: rep.trend.prev30 } : null, published: m === 'mental' ? (x.survey && x.survey.n) || 0 : null, publishBatch: x.publishBatch || null });
+        return Object.assign(base, { byMonth: rep && rep.byMonth ? { months: rep.byMonth.months, counts: rep.byMonth.counts } : null, published: m === 'mental' ? (x.survey && x.survey.n) || 0 : null, publishBatch: x.publishBatch || null });
       } catch (e) { if (e.code !== 'ENGINE_UNAVAILABLE') throw e; return Object.assign(base, { engineUnavailable: true }); }
     }));
   }

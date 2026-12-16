@@ -110,7 +110,7 @@ The portal loads a page when it is opened and refreshes the dashboard and the st
 
 ## Statistics
 
-The Java engine calculates every statistic the server gives out, for the app and for the portal. The app contains a line-for-line copy in JavaScript for working offline; `tests/parity.test.js` compares the two. The portal shows the engine's results and calculates nothing itself.
+The Java engine calculates every statistic the server gives out, for the app and for the portal. It only counts: people per answer to each survey question, and reports by each field of the report form, by place and by time. It calculates no scores, tests or findings. The app contains a line-for-line copy in JavaScript for working offline; `tests/parity.test.js` compares the two. The portal shows the engine's results and calculates nothing itself.
 
 ## Privacy
 

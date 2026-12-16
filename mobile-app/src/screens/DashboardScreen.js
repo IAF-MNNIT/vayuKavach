@@ -3,7 +3,7 @@ import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, SEVERITY_COLOR } from '../theme';
 import { plural } from '../display';
-import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, Badge, SectionTitle } from '../components/ui';
+import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, SectionTitle } from '../components/ui';
 import { Sparkline } from '../charts';
 import { GradientFill, Glow, Stagger, Glide } from '../components/motion';
 
@@ -19,7 +19,7 @@ export default function DashboardScreen({ go }) {
     return b;
   };
   const thisWeek = surveys.filter(r => Date.now() - Date.parse(r.timestamp) < 7 * 86400000).length;
-  const topHot = a.hotspots ? a.hotspots[0] : null;
+  const topHot = a.locations ? a.locations[0] : null;
   const critical = ((a.severity || []).find(x => x.label === 'Critical') || { count: 0 }).count;
   const online = sync.status === 'online';
 
@@ -82,11 +82,11 @@ export default function DashboardScreen({ go }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
               <Icon name="place" color={C.alert} />
               <View style={{ flex: 1 }}>
-                <Text style={F.label}>TOP HOTSPOT</Text>
+                <Text style={F.label}>MOST REPORTED LOCATION</Text>
                 <Text style={F.title}>{topHot.location}</Text>
                 <Text style={F.body}>{plural(topHot.count, 'report')} · {topHot.critical} critical</Text>
               </View>
-              <Badge text={topHot.tag} tone={topHot.tag === 'HIGH RISK' ? 'critical' : 'warning'} />
+              <Icon name="chevron-right" color={C.outline} />
             </View>
           </Card>
         ) : null}

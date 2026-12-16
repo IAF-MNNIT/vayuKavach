@@ -11,7 +11,7 @@ const { start, client, suite, ok } = require('./_server');
 const SUITES = [
   // [file, arguments, live, only if named]
   ['permissions.test.js'], ['auth-otp.test.js'], ['smsc.test.js'], ['admin-portal.test.js'], ['portal.test.mjs'], ['migrations.test.js'],
-  ['app-auth.test.mjs'], ['validator-fuzz.test.mjs'], ['plain-text.test.mjs'], ['parity.test.js', ['60']],
+  ['app-auth.test.mjs'], ['validator-fuzz.test.mjs'], ['counts.test.mjs'], ['parity.test.js', ['60']],
   ['api-security.test.js', ['test-key', '--ratelimit'], true], ['sync-v2.test.js', ['test-key'], true], ['app-sync.test.mjs', ['test-key'], true], ['http-abuse.test.js', ['test-key'], true],
   ['docker.test.mjs', [], false, true],
 ];

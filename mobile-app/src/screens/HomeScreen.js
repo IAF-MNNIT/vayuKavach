@@ -50,11 +50,11 @@ export default function HomeScreen({ go }) {
   const stats = {
     road: `${plural(data.surveys.length, 'survey')} · ${plural(data.accidents.length, 'accident report')}`,
     // published statistics only (complete groups of 5); responses on this phone are counted separately below
-    mental: mental.published === null ? 'Anonymous survey' : `${mental.published} anonymous responses`,
+    mental: mental.published === null ? 'Wellbeing survey' : plural(mental.published, 'response'),
     firing: `${plural(data.firingSurveys.length, 'survey')} · ${plural(data.firingReports.length, 'incident report')}`,
   };
   const notes = {
-    mental: `${mental.pending ? `${mental.pending} waiting to upload from this phone · ` : ''}figures update every ${mental.batch} responses (privacy)`,
+    mental: `${mental.pending ? `${mental.pending} waiting to upload from this phone · ` : ''}figures update every ${mental.batch} responses`,
   };
   const order = ['road', 'mental', 'firing'];
   return (

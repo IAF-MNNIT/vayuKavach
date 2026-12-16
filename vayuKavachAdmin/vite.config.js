@@ -2,8 +2,8 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// Findings, mobile numbers and personal details are worded and checked by the same plain JavaScript files as in the
-// Android app (plain.js, display.js, store/authCore.js), so both always say the same.
+// Mobile numbers and personal details are checked by the same plain JavaScript file as in the Android app
+// (store/authCore.js), so both always say the same.
 const app = fileURLToPath(new URL('../mobile-app/src', import.meta.url));
 
 // While developing, /api/admin goes to a server on this computer. The browser's own Host header is kept, because the
