@@ -6,12 +6,13 @@ export const TAGLINE = 'Safety & wellbeing for air warriors';
 export const ORG = 'Indian Air Force';
 
 // Mental-health helpline shown on the Home screen, in the mental-health survey and after submitting it.
-// This is the only place its name and numbers are defined: change them here. `tel` is what the dialer gets.
+// This is the only place its name and numbers are defined: change them here. `tel` is what the dialer gets;
+// `dial: false` shows the number without opening the phone app (14416 cannot be called from every phone).
 export const HELPLINE = {
   name: 'Mental Health Helpline',
   about: 'free, confidential, 24×7',
   numbers: [
-    { label: '14416', tel: '14416' },
+    { label: '14416', tel: '14416', dial: false },
     { label: '1-800-891-4416', tel: '18008914416' },
   ],
 };

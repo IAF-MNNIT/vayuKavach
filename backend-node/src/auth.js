@@ -1,115 +1,79 @@
 // Authentication primitives, built on Node's crypto only (no extra packages):
-//  - passwords: scrypt (N=16384, r=8, p=1, 64-byte key, 16-byte random salt), compared in constant time
+//  - passwords (administrators only; app users have none): scrypt with a 16-byte random salt and a 64-byte key,
+//    compared in constant time. The cost is stored with each hash, so it can be raised later.
 //  - tokens: JWT, HS256 only. The header must be exactly {"alg":"HS256","typ":"JWT"}: "none" and every other
-//    algorithm are rejected, so a token cannot choose how it is verified.
-//  - each token carries the account's token version (tv); changing or resetting a password bumps it,
-//    which signs the account out everywhere.
-// Secret: JWT_SECRET env (at least 32 characters), otherwise a random one generated once and kept in the database
-// (meta collection), so rebuilding the Docker container does not sign everybody out. Call init() before use.
+//    algorithm are rejected, so a token cannot choose how it is verified. Each token is made for one audience
+//    (`aud`) and is refused anywhere else.
 const crypto = require('crypto');
-const cfg = require('./config');
-const db = require('./db');
-
-const TOKEN_DAYS = 30;
-let SECRET = '', SECRET_SOURCE = '';
-async function init() {
-  if (cfg.JWT_SECRET) {
-    if (cfg.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters');
-    SECRET = cfg.JWT_SECRET; SECRET_SOURCE = 'JWT_SECRET'; return;
-  }
-  const d = await db.col('meta').findOneAndUpdate({ _id: 'jwtSecret' }, { $setOnInsert: { value: crypto.randomBytes(48).toString('base64url') } }, { upsert: true, returnDocument: 'after' });
-  SECRET = d.value; SECRET_SOURCE = 'database';
-}
+const secrets = require('./secrets');
 
 // ---------- passwords ----------
-const SCRYPT = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
-const scrypt = (pw, salt) => new Promise((resolve, reject) => crypto.scrypt(pw, salt, 64, SCRYPT, (e, k) => (e ? reject(e) : resolve(k))));
+const COST = { N: 16384, r: 8, p: 5, maxmem: 64 * 1024 * 1024 };
+const COST_TAG = `${COST.N}$${COST.r}$${COST.p}`;
+const scrypt = (pw, salt) => new Promise((resolve, reject) => crypto.scrypt(pw, salt, 64, COST, (e, k) => (e ? reject(e) : resolve(k))));
 async function hashPassword(pw) {
   const salt = crypto.randomBytes(16);
   const key = await scrypt(String(pw), salt);
-  return `scrypt$${SCRYPT.N}$${SCRYPT.r}$${SCRYPT.p}$${salt.toString('base64')}$${key.toString('base64')}`;
+  return `scrypt$${COST_TAG}$${salt.toString('base64')}$${key.toString('base64')}`;
 }
-// a stored hash in another format, or a missing user (stored = null), still costs one scrypt run, so response
-// time does not reveal whether an email has an account
-const DUMMY = 'scrypt$16384$8$1$' + Buffer.alloc(16).toString('base64') + '$' + Buffer.alloc(64).toString('base64');
+// a missing hash (stored = null) or one in another format still costs one scrypt run, so the response time
+// does not reveal whether there was anything to compare with
 async function verifyPassword(pw, stored) {
-  const parts = String(stored || DUMMY).split('$');
-  const ok = parts.length === 6 && parts[0] === 'scrypt' && parts[1] === String(SCRYPT.N) && parts[2] === String(SCRYPT.r) && parts[3] === String(SCRYPT.p);
+  const parts = String(stored || '').split('$');
+  const ok = parts.length === 6 && parts[0] === 'scrypt' && parts.slice(1, 4).join('$') === COST_TAG;
   const [salt, want] = ok ? [Buffer.from(parts[4], 'base64'), Buffer.from(parts[5], 'base64')] : [Buffer.alloc(16), Buffer.alloc(64)];
   const got = await scrypt(String(pw), salt);
-  return ok && !!stored && want.length === got.length && crypto.timingSafeEqual(want, got);
+  return ok && want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
+// rules for administrator passwords; `about` holds words the password must not contain (name, number)
+const MIN_PASSWORD = 12;
+const COMMON = /^(?:password|passw0rd|admin|administrator|welcome|qwerty|iaf|indianairforce|vayu|kavach|vayukavach|letmein|abcdef|changeme)[\W\d_]*$/i;
+function checkPassword(pw, about = []) {
+  if (typeof pw !== 'string' || pw.length < MIN_PASSWORD) return `The password must be at least ${MIN_PASSWORD} characters`;
+  if (pw.length > 128) return 'The password is too long (at most 128 characters)';
+  if (!/\p{L}/u.test(pw) || !/\d/.test(pw)) return 'The password must contain letters and at least one number';
+  if (new Set(pw).size < 5 || COMMON.test(pw)) return 'This password is too easy to guess';
+  const low = pw.toLowerCase();
+  if (about.some(w => typeof w === 'string' && w.trim().length >= 4 && low.includes(w.trim().toLowerCase()))) return 'The password must not contain the name or the mobile number';
+  return null;
+}
+// a readable temporary password (no 0/O, 1/l/I), used by the server command that provisions the Supreme Admin
+function temporaryPassword() {
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  for (;;) {
+    let s = ''; for (let i = 0; i < 16; i++) s += A[crypto.randomInt(A.length)];
+    s = s.match(/.{4}/g).join('-');
+    if (!checkPassword(s)) return s;
+  }
 }
 
 // ---------- JWT (HS256) ----------
 const b64 = obj => Buffer.from(JSON.stringify(obj)).toString('base64url');
 const HEADER = b64({ alg: 'HS256', typ: 'JWT' });
-const sign = data => { if (!SECRET) throw new Error('auth.init() not called'); return crypto.createHmac('sha256', SECRET).update(data).digest('base64url'); };
+const sign = data => secrets.hmac('jwt', data);
 
-function issueToken(user) {
+// claims must hold `aud` and `sub`; returns { token, expiresAt }
+function issueToken(claims, seconds) {
   const now = Math.floor(Date.now() / 1000);
-  const body = b64({ sub: user.id, tv: user.tokenVersion || 0, iat: now, exp: now + TOKEN_DAYS * 86400 });
-  return `${HEADER}.${body}.${sign(HEADER + '.' + body)}`;
+  const body = b64(Object.assign({}, claims, { iat: now, exp: now + seconds }));
+  return { token: `${HEADER}.${body}.${sign(HEADER + '.' + body)}`, expiresAt: new Date((now + seconds) * 1000) };
 }
-// returns the payload, or null for anything malformed, tampered, using another algorithm, or expired
-function verifyToken(token) {
+// the payload; { expired: true } for a genuine token whose time is up; null for anything malformed, tampered,
+// using another algorithm or made for another audience
+function readToken(token, aud) {
   if (typeof token !== 'string' || token.length > 2048) return null;
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== HEADER) return null;
   const want = Buffer.from(sign(parts[0] + '.' + parts[1])), got = Buffer.from(parts[2]);
   if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
   let p; try { p = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')); } catch (e) { return null; }
-  if (!p || typeof p !== 'object' || typeof p.sub !== 'string' || !Number.isInteger(p.tv) || !Number.isInteger(p.exp)) return null;
-  if (p.exp <= Math.floor(Date.now() / 1000)) return null;
-  return p;
+  if (!p || typeof p !== 'object' || p.aud !== aud || typeof p.sub !== 'string' || !Number.isInteger(p.exp)) return null;
+  return p.exp <= Math.floor(Date.now() / 1000) ? { expired: true } : p;
 }
 function bearer(req) {
   const h = req.get('Authorization') || '';
   return /^Bearer [A-Za-z0-9_.-]+$/.test(h) ? h.slice(7) : '';
 }
 
-// a readable temporary password for admin resets (no 0/O, 1/l/I)
-function tempPassword() {
-  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
-  const bytes = crypto.randomBytes(12); let s = '';
-  for (let i = 0; i < 12; i++) s += A[bytes[i] % A.length];
-  return s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8);
-}
-
-// ---------- signup / profile validation ----------
-const COMMANDS = ['WAC', 'SWAC', 'CAC', 'EAC', 'SAC', 'TC', 'MC'];
-const EMAIL_RE = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[A-Za-z]{2,}$/;
-const text = (v, max) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '').slice(0, max + 1);
-// returns { value, errors }; `partial` (profile edit) only checks the fields that are present
-function cleanProfile(body, partial) {
-  const errors = [], value = {};
-  const b = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
-  const field = (k, max, re, msg) => {
-    if (partial && b[k] === undefined) return;
-    const v = text(b[k], max);
-    if (!v) errors.push(`${k} is required`);
-    else if (v.length > max) errors.push(`${k} is too long (max ${max})`);
-    else if (re && !re.test(v)) errors.push(msg);
-    else value[k] = v;
-  };
-  field('name', 80, /^[\p{L}\p{M} .'-]+$/u, 'name may only contain letters, spaces, . \' and -');
-  field('rank', 40, /^[\p{L}\p{N} .()/-]+$/u, 'rank contains invalid characters');
-  field('serviceNo', 20, /^[A-Za-z0-9/-]+$/, 'serviceNo may only contain letters, digits, / and -');
-  field('unit', 80, /^[\p{L}\p{N} .,()/&'-]+$/u, 'unit contains invalid characters');
-  if (!partial || b.command !== undefined) {
-    if (COMMANDS.indexOf(b.command) < 0) errors.push('command must be one of ' + COMMANDS.join(', '));
-    else value.command = b.command;
-  }
-  return { value, errors };
-}
-function checkPassword(pw) {
-  if (typeof pw !== 'string' || pw.length < 8) return 'Password must be at least 8 characters';
-  if (pw.length > 128) return 'Password is too long (max 128)';
-  if (!/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) return 'Password must contain at least one letter and one number';
-  return null;
-}
-function checkEmail(e) {
-  const v = typeof e === 'string' ? e.trim().toLowerCase() : '';
-  return v.length <= 254 && EMAIL_RE.test(v) ? null : 'Enter a valid email address';
-}
-
-module.exports = { init, secretSource: () => SECRET_SOURCE, TOKEN_DAYS, COMMANDS, hashPassword, verifyPassword, issueToken, verifyToken, bearer, tempPassword, cleanProfile, checkPassword, checkEmail };
+module.exports = { MIN_PASSWORD, hashPassword, verifyPassword, checkPassword, temporaryPassword, issueToken, readToken, bearer };

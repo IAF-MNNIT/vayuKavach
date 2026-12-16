@@ -2,14 +2,19 @@
 // Five independent collections (one per module and record type). Shared collections follow the server through
 // incremental sync (see syncCore.js); mental-health responses are upload-only and leave the device once the
 // server has them.
+//
+// Nothing is sent or downloaded without a live session (AuthContext.js reports it through onSession). While there
+// is one, the phone syncs when something happens: signing in, submitting, pulling to refresh, opening the app again.
+// By itself it only looks for other phones' records every 15 minutes (the server's polling interval), and repeats
+// an upload that failed after growing pauses until nothing is waiting.
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { analyze, ENGINE_VERSION } from '../engine';
 import { analyzeModule } from '../engine/generic';
-import { api, setApiKey, hasAuthToken } from './api';
+import { api, setApiKey, hasSession } from './api';
+import { SIGNED_OUT, syncError, retryMinutes } from './authCore';
 import { MODULES } from '../modules';
-import { present } from '../display';
 import seedSurveys from '../data/seedSurveys.json';
 import seedAccidents from '../data/seedAccidents.json';
 import { KINDS, SHARED, PHOTO_KINDS, START, markSynced, emptyData, isPending, cleanPos, posFor, buildPayload, applyV2, applyLegacy, validV2 } from './syncCore';
@@ -17,6 +22,7 @@ import { KINDS, SHARED, PHOTO_KINDS, START, markSynced, emptyData, isPending, cl
 export { KINDS };
 const MAX_ROUNDS = 20; // requests per sync run (500 changes each); a bigger backlog continues in the next run
 const keyOf = kind => 'iaf.' + kind + '.v1';
+const RECHECK_MS = 60000; // opening the app again within a minute of the last contact does not ask the server again
 const K_SYNC = 'iaf.sync.v2'; // { server, cursor, epoch }: how far this phone has followed the server's changes
 // Photos waiting for upload are stored under their own keys, never inside the collection rows:
 // Android's AsyncStorage cannot read a row larger than ~2 MB, so rows must stay small.
@@ -24,7 +30,8 @@ const PHOTO_PREFIX = 'iaf.photo.';
 const photoKey = (kind, id) => PHOTO_PREFIX + kind + '.' + id;
 const K_SETTINGS = 'iaf.settings.v1';
 // the last mental-health statistics the server published (group results only, never responses): shown offline
-const K_MENTAL_PUBLISHED = 'iaf.mental.published.v1';
+// v2: figures in the format of statistics engine 2 (plain counts); what an older app version stored is dropped
+const K_MENTAL_PUBLISHED = 'iaf.mental.published.v2', K_MENTAL_PUBLISHED_OLD = 'iaf.mental.published.v1';
 export const DEFAULT_SERVER = Platform.OS === 'android' ? 'http://10.0.2.2:4000' : 'http://localhost:4000';
 const Ctx = createContext(null);
 
@@ -56,6 +63,9 @@ export function DataProvider({ children }) {
   const savedPos = useRef(null);
   const writes = useRef(Promise.resolve());
   const legacyServer = useRef(false); // the server has no /api/v2/sync (older version): use the full sync
+  const [poll, setPoll] = useState(0); // seconds between regular checks; 0 = nobody is signed in
+  const retry = useRef({ n: 0, timer: null }); // repeating an upload that failed
+  const contact = useRef(0); // when the server last answered
   const latest = useRef({});
   latest.current = { data, settings, filters, modFilters, sync };
   // every change to the data goes through here, so the sync always reads the newest copy
@@ -100,7 +110,7 @@ export function DataProvider({ children }) {
       } catch (e) { blocked.current.settings = true; }
       try { const raw = await AsyncStorage.getItem(K_SYNC); if (raw) { let p = null; try { p = JSON.parse(raw); } catch (e) { /* corrupt: start from 0 */ } pos.current = cleanPos(p); savedPos.current = raw; } }
       catch (e) { /* unreadable: start from 0, the first sync downloads everything again */ }
-      try { const raw = await AsyncStorage.getItem(K_MENTAL_PUBLISHED); const p = raw ? JSON.parse(raw) : null; if (p && p.data && p.data.survey) setMentalPublished(p); }
+      try { AsyncStorage.removeItem(K_MENTAL_PUBLISHED_OLD).catch(() => {}); const raw = await AsyncStorage.getItem(K_MENTAL_PUBLISHED); const p = raw ? JSON.parse(raw) : null; if (p && p.data && p.data.survey) setMentalPublished(p); }
       catch (e) { /* missing or corrupt: fetched again at the next sync */ }
       latest.current.data = d;
       setData(d);
@@ -168,13 +178,13 @@ export function DataProvider({ children }) {
   }, []);
   const filterKeyOf = (m, f) => m === 'road' ? `${f.rankGroup}|${f.command}|${f.days}` : `${f.group}|${f.days}`;
   const pick = (m, localRes, f) => { const r = remote[m]; return r && r.key === filterKeyOf(m, f) && r.sig === sigOf(m, data) ? r.data : localRes; };
-  // present() hides the metrics the screens no longer show (see src/display.js)
-  const insights = present(pick('road', local, filters), 'road');
-  const mentalInsights = present(mentalPublished ? mentalPublished.data : noMental, 'mental');
-  const moduleInsights = m => m === 'mental' ? mentalInsights : m === 'firing' ? present(pick('firing', localFiring, modFilters.firing), 'firing') : insights;
+  const insights = pick('road', local, filters);
+  const mentalInsights = mentalPublished ? mentalPublished.data : noMental;
+  const moduleInsights = m => m === 'mental' ? mentalInsights : m === 'firing' ? pick('firing', localFiring, modFilters.firing) : insights;
 
   // ---------- server sync ----------
   const fetchRemote = useCallback(async (base, m) => {
+    if (!hasSession()) return;
     const { filters: f, modFilters: mf } = latest.current;
     const flt = m === 'road' ? f : mf[m];
     const sig = sigOf(m); // the data the request describes: a record added meanwhile makes this result stale
@@ -182,9 +192,7 @@ export function DataProvider({ children }) {
       const res = m === 'road' ? await api.insights(base, flt) : await api.moduleInsights(base, m, flt);
       if (m === 'mental') {
         if (!res || !res.survey) return;
-        // keep group results only (older servers also sent each respondent's index score)
-        const data = Object.assign({}, res, { survey: Object.assign({}, res.survey, { indices: (res.survey.indices || []).map(ix => { const o = Object.assign({}, ix); delete o.values; return o; }) }) });
-        const p = { data, at: Date.now() };
+        const p = { data: res, at: Date.now() };
         setMentalPublished(p);
         AsyncStorage.setItem(K_MENTAL_PUBLISHED, JSON.stringify(p)).catch(() => {});
         return;
@@ -192,7 +200,7 @@ export function DataProvider({ children }) {
       setRemote(r => Object.assign({}, r, { [m]: { key: filterKeyOf(m, flt), sig, data: res } }));
       if (m === 'road') setSync(s => Object.assign({}, s, { java: true }));
     } catch (e) {
-      if (m === 'mental') return; // keep the last published statistics
+      if (m === 'mental' || !hasSession()) return; // keep the last published statistics
       setRemote(r => Object.assign({}, r, { [m]: null }));
       if (m === 'road') setSync(s => Object.assign({}, s, { java: false, message: 'Server reachable, Java engine unavailable: using on-device engine' }));
     }
@@ -202,9 +210,10 @@ export function DataProvider({ children }) {
     const { settings: st } = latest.current;
     if (!st.serverUrl) return false;
     // no session: records stay on the device until someone signs in (they are never tied to the account)
-    if (!hasAuthToken()) { setSync(s => Object.assign({}, s, { status: 'offline', message: 'Sign in to sync with the server' })); return false; }
+    if (!hasSession()) { setSync(s => Object.assign({}, s, { status: 'offline', message: SIGNED_OUT })); return false; }
     if (busy.current) { again.current = true; return false; }
     busy.current = true;
+    clearTimeout(retry.current.timer);
     setSync(s => Object.assign({}, s, { status: 'syncing', message: 'Syncing…' }));
     try {
       let pushed = 0, nRej = 0, rev = null, more = true, rounds = 0;
@@ -235,14 +244,15 @@ export function DataProvider({ children }) {
         dropPhotos(out.photoDone.map(([k, id]) => photoKey(k, id)));
         pushed += p.pushed; nRej += out.nRejected;
       }
+      contact.current = Date.now(); retry.current.n = 0;
       setSync({ status: 'online', message: `Synced · ${new Date().toLocaleTimeString('en-IN')}`, lastSync: Date.now(), serverRev: rev, java: latest.current.sync.java });
       if (nRej) notify(`${nRej} ${nRej === 1 ? 'record was' : 'records were'} rejected by server validation; kept on this device`, 'warning');
       else if (opts.announce && pushed) notify(`Uploaded ${pushed} ${pushed === 1 ? 'record' : 'records'} to the command server`);
       await Promise.all(['road', 'mental', 'firing'].map(m => fetchRemote(st.serverUrl, m)));
       return true;
     } catch (e) {
-      const msg = e && e.code === 'AUTH_REQUIRED' ? 'Sign in again to sync' : e && e.code === 'PASSWORD_CHANGE_REQUIRED' ? 'Set a new password to sync' : e && e.status === 401 ? 'Server needs a valid access key (Settings)' : e && e.status === 429 ? 'Server busy: will sync again shortly' : 'Offline: data saved on device, will sync later';
-      setSync(s => Object.assign({}, s, { status: 'offline', message: msg }));
+      setSync(s => Object.assign({}, s, { status: 'offline', message: syncError(e) }));
+      if (hasSession() && hasPending()) retry.current.timer = setTimeout(() => doSyncRef.current(), retryMinutes(retry.current.n++) * 60000);
       return false;
     } finally {
       busy.current = false;
@@ -252,24 +262,34 @@ export function DataProvider({ children }) {
   const doSyncRef = useRef(doSync); doSyncRef.current = doSync;
   const hasPending = () => KINDS.some(k => latest.current.data[k].some(isPending));
 
-  // initial sync + live polling for other devices' submissions
+  // Reported by AuthContext.js: a session started (seconds between regular checks) or is over (0).
+  const onSession = useCallback(seconds => {
+    setPoll(seconds);
+    if (seconds) return;
+    clearTimeout(retry.current.timer); retry.current.n = 0;
+    setSync(s => Object.assign({}, s, { status: 'offline', message: SIGNED_OUT }));
+  }, []);
+
+  // "Anything new?": one small request. The full sync follows only when another device changed the data (the server
+  // is past this phone's position, or its data was replaced), after a lost connection, or with records waiting.
+  const check = useCallback(async () => {
+    const { settings: st, sync: sy } = latest.current;
+    if (!st.serverUrl || busy.current || !hasSession()) return;
+    if (sy.status !== 'online' || hasPending()) { doSyncRef.current(); return; }
+    try {
+      const r = await api.rev(st.serverUrl);
+      contact.current = Date.now();
+      const at = posFor(pos.current, st.serverUrl);
+      if (legacyServer.current ? r.rev !== sy.serverRev : (!r || r.rev !== at.cursor || r.epoch !== at.epoch)) doSyncRef.current();
+    } catch (e) { setSync(s => Object.assign({}, s, { status: 'offline', message: syncError(e) })); }
+  }, []);
+  const watching = ready && settings.autoSync && poll > 0;
   useEffect(() => {
-    if (!ready || !settings.autoSync) return;
-    doSync();
-    const id = setInterval(async () => {
-      const { settings: st, sync: sy } = latest.current;
-      if (!st.serverUrl || busy.current || !hasAuthToken()) return;
-      try {
-        const r = await api.rev(st.serverUrl);
-        // sync when offline before, when another device changed the data (the server is past this phone's
-        // position, or its data was replaced), or when records are still waiting to upload
-        const at = posFor(pos.current, st.serverUrl);
-        const changed = legacyServer.current ? r.rev !== sy.serverRev : (!r || r.rev !== at.cursor || r.epoch !== at.epoch);
-        if (sy.status !== 'online' || changed || hasPending()) doSync();
-      } catch (e) { if (sy.status === 'online') setSync(s => Object.assign({}, s, { status: 'offline', message: 'Connection lost: working offline' })); }
-    }, 10000);
-    return () => clearInterval(id);
-  }, [ready, settings.autoSync, settings.serverUrl, settings.apiKey]);
+    if (!watching) return undefined;
+    const id = setInterval(check, poll * 1000);
+    const sub = AppState.addEventListener('change', st => { if (st === 'active' && Date.now() - contact.current > RECHECK_MS) check(); });
+    return () => { clearInterval(id); sub.remove(); };
+  }, [watching, poll]);
 
   // refetch Java insights when a module's filters change while online
   const roadKey = filterKeyOf('road', filters), mentalKey = filterKeyOf('mental', modFilters.mental), firingKey = filterKeyOf('firing', modFilters.firing);
@@ -330,7 +350,8 @@ export function DataProvider({ children }) {
     commit(cur => { const n = Object.assign({}, cur); KINDS.forEach(k => { n[k] = cur[k].filter(r => !r._rejected); }); return n; });
     notify('Rejected records discarded', 'info');
   }, [notify, commit]);
-  // tests a server address + access key without saving them (the saved key is restored afterwards)
+  // tests a server address + access key without saving them (the saved key is restored afterwards); the session is
+  // only ever shown to the server it belongs to (api.js)
   const testServer = useCallback(async (url, key) => {
     setApiKey(key || '');
     try {
@@ -338,8 +359,9 @@ export function DataProvider({ children }) {
       // a router page or any other web server can answer 200: only accept this server's health document
       if (!h || typeof h !== 'object' || h.ok !== true || typeof h.service !== 'string') return { ok: false, error: 'Not an IAF safety server (unexpected response)' };
       let keyOk = true;
-      if (h && h.auth && h.auth.apiKey) { try { await api.rev(url); } catch (e) { keyOk = false; } }
-      return { ok: true, h, keyOk };
+      // a refusal with a code is about signing in, so the key itself was accepted
+      if (h.auth && h.auth.apiKey) { try { await api.rev(url); } catch (e) { keyOk = e.status === 401 && !!e.code; } }
+      return { ok: true, h, keyOk, otp: !!(h.auth && h.auth.method === 'mobile-otp') };
     } catch (e) { return { ok: false, error: e.name === 'AbortError' ? 'Timed out' : e.message }; }
     finally { setApiKey(latest.current.settings.apiKey || ''); }
   }, []);
@@ -357,7 +379,7 @@ export function DataProvider({ children }) {
   };
   const value = {
     ready, data, surveys: data.surveys, accidents: data.accidents, insights, local, filters, setFilters,
-    modFilters, setModFilter, moduleInsights, mental, settings, updateSettings, sync, doSync, pending, rejected, rejectedList, retryRejected, discardRejected,
+    modFilters, setModFilter, moduleInsights, mental, settings, updateSettings, sync, doSync, onSession, poll, pending, rejected, rejectedList, retryRejected, discardRejected,
     addRecord, addSurvey, addAccident, clearDevice, testServer, toast, notify,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

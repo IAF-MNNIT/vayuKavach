@@ -10,13 +10,15 @@
 // Reads surveys.json, accidents.json, mentalSurveys.json, firingSurveys.json, firingReports.json and users.json,
 // plus photos from <folder>/uploads. Records go through the normal write queue in file order and get seqs;
 // ids already in the database are skipped, so running it twice is safe. Records were validated when they were
-// first stored; only the id is checked again here. Accounts whose email already exists are skipped.
+// first stored; only the id is checked again here. Accounts keep their e-mail address only as a reminder (they
+// sign in by mobile number now: an administrator enters it in the portal, or the person registers again);
+// accounts whose e-mail address already exists are skipped.
 const fs = require('fs');
 const path = require('path');
 const cfg = require('./config');
 const db = require('./db');
 const store = require('./store');
-const users = require('./users');
+const migrate = require('./migrate');
 
 const ID_RE = /^[A-Za-z0-9_-]{3,64}$/;
 const PHOTO_RE = /^[A-Za-z0-9_-]+\.(jpg|png)$/;
@@ -31,7 +33,9 @@ function readList(file) {
 (async () => {
   const dir = path.resolve(process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : cfg.DATA_DIR);
   if (!fs.existsSync(dir)) throw new Error('Folder not found: ' + dir);
+  cfg.check();
   await db.connect();
+  await migrate.assertCurrent();
   await store.init();
   console.log(`Importing from ${dir} into database ${cfg.MONGODB_DB}`);
 
@@ -52,7 +56,10 @@ function readList(file) {
     let added = 0, known = 0;
     for (const u of accounts) {
       if (!u || typeof u.email !== 'string' || typeof u.id !== 'string') continue;
-      if (await users.insert(Object.assign({}, u, { email: users.normEmail(u.email) }))) added++; else known++;
+      const { email, passwordHash, role, tokenVersion, mustChangePassword, ...rest } = u; // the same layout as migration 002
+      const legacy = { email: email.trim().toLowerCase(), passwordHash, role, tokenVersion, mustChangePassword };
+      try { await db.col('users').insertOne(Object.assign(rest, { legacy, status: 'active', registeredVia: 'legacy', mobileVerifiedAt: null, lastLoginOn: null, auditOutbox: [] })); added++; }
+      catch (e) { if (!e || e.code !== 11000) throw e; known++; }
     }
     console.log(`  accounts: ${added} inserted, ${known} already there`);
   } else console.log('  accounts: no users.json');

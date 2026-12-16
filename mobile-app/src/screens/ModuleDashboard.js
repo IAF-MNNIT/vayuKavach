@@ -1,6 +1,7 @@
 import React from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
+import { useAuth } from '../store/AuthContext';
 import { C, F, S, R, MOD, FIRING_SEVERITY_COLOR } from '../theme';
 import { AppHeader, Card, Button, Icon, AnimatedNumber, PulseDot, PressableScale, SectionTitle } from '../components/ui';
 import { MODULES } from '../modules';
@@ -8,26 +9,24 @@ import { GradientFill, Glow, Stagger, Breathe, Spin } from '../components/motion
 
 import { HelplineCard } from '../components/Helpline';
 import { withHelpline } from '../brand';
+import { seriousOf } from '../display';
 
 const HERO = { mental: ['#0F766E', '#14B8A6', '#5EEAD4'], firing: ['#3F4A1C', '#4D5B23', '#A3A84B'] };
 
 // Mental health: what is waiting on this phone, what the server has, and why the figures move in steps of 5
 export function MentalUploadCard({ m, sync }) {
+  const { ended } = useAuth();
   const waitingOnServer = m.received !== null && m.published !== null ? Math.max(0, m.received - m.published) : null;
   const need = waitingOnServer !== null ? m.batch - waitingOnServer : null;
   const at = m.at ? new Date(m.at).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
   return (
     <Card style={{ gap: S.sm, backgroundColor: MOD.mental.bg, borderColor: '#99F6E4' }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
-        <Icon name="verified-user" color={MOD.mental.color} />
-        <Text style={[F.title, { flex: 1, color: '#134E4A' }]}>Anonymous and private</Text>
-      </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: S.sm }}>
         <Icon name={m.pending ? (sync.status === 'offline' ? 'cloud-off' : 'cloud-upload') : 'cloud-done'} size={18} color={m.pending ? C.warning : C.success} />
         <Text style={[F.body, { flex: 1, color: C.text }]}>
           {m.pending
-            ? <><Text style={{ fontWeight: '700' }}>{m.pending} response{m.pending === 1 ? '' : 's'} from this phone waiting to upload.</Text>{sync.status === 'offline' ? ' It will be sent automatically when you are back online.' : ' Sending…'}</>
-            : 'Nothing from this phone is waiting to upload. Responses are removed from the phone once the server has them.'}
+            ? <><Text style={{ fontWeight: '700' }}>{m.pending} response{m.pending === 1 ? '' : 's'} from this phone waiting to upload.</Text>{ended ? ' It will be sent after you sign in again.' : sync.status === 'offline' ? ' It will be sent automatically when you are back online.' : ' Sending…'}</>
+            : 'Nothing from this phone is waiting to upload.'}
         </Text>
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: S.sm }}>
@@ -35,7 +34,7 @@ export function MentalUploadCard({ m, sync }) {
         <Text style={[F.body, { flex: 1, color: C.text }]}>
           {m.published === null
             ? 'Statistics appear here once this phone has connected to the server.'
-            : <>Statistics update after every <Text style={{ fontWeight: '700' }}>{m.batch} responses</Text>, so no one's answers can be singled out.{waitingOnServer ? ` ${waitingOnServer} more received; the figures update when ${need} more arrive.` : ''}</>}
+            : <>Statistics update after every <Text style={{ fontWeight: '700' }}>{m.batch} responses</Text>.{waitingOnServer ? ` ${waitingOnServer} more received; the figures update when ${need} more arrive.` : ''}</>}
         </Text>
       </View>
       {at ? <Text style={[F.labelSm, { fontWeight: '400' }]}>Figures downloaded {at}</Text> : null}
@@ -58,7 +57,7 @@ export default function ModuleDashboard({ go, module }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm }}>
           <PressableScale onPress={() => go('settings')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: S.sm, height: 30, borderRadius: R.full, backgroundColor: C.primary, borderWidth: 1, borderColor: 'rgba(56,189,248,0.4)' }}>
             {online ? <PulseDot size={6} /> : <Icon name={sync.status === 'syncing' ? 'sync' : 'cloud-off'} size={14} color={sync.status === 'syncing' ? C.sky : '#FCD34D'} />}
-            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Live' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
+            <Text style={[F.labelSm, { color: C.white }]}>{online ? 'Online' : sync.status === 'syncing' ? 'Sync…' : 'Offline'}</Text>
           </PressableScale>
           <PressableScale onPress={() => go('settings')} accessibilityLabel="Settings"><Icon name="settings" color={C.white} /></PressableScale>
         </View>
@@ -85,18 +84,18 @@ export default function ModuleDashboard({ go, module }) {
           <Card style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => go(M.insights, { tab: 'survey' })}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase' }]}>Responses</Text><Icon name="fact-check" size={18} color={M.color} /></View>
             <AnimatedNumber value={s.n || 0} style={[F.metric, { marginTop: 6 }]} />
-            <Text style={F.labelSm}>{module === 'mental' ? 'anonymous, in the statistics' : 'collected'}</Text>
+            <Text style={F.labelSm}>{module === 'mental' ? 'in the statistics' : 'collected'}</Text>
           </Card>
           {a ? (
             <Card style={{ flexGrow: 1, flexBasis: '45%' }} onPress={() => go(M.insights, { tab: 'incident' })}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}><Text style={[F.label, { textTransform: 'uppercase' }]}>Incidents</Text><Icon name="report" size={18} color={C.alert} /></View>
               <AnimatedNumber value={a.n || 0} style={[F.metric, { marginTop: 6 }]} />
-              <Text style={[F.labelSm, { color: a.critical ? C.alert : C.textMuted }]}>{a.n ? `${a.critical} serious or fatal` : 'none reported'}</Text>
+              <Text style={[F.labelSm, { color: seriousOf(a, M.schema) ? C.alert : C.textMuted }]}>{a.n ? `${seriousOf(a, M.schema)} serious or fatal` : 'none reported'}</Text>
             </Card>
           ) : null}
         </View>
         {module === 'mental' ? <MentalUploadCard m={mental} sync={sync} /> : null}
-        {s.suppressed ? <Text style={F.labelSm}>Detailed results appear once at least {s.minCell} responses are in (anonymity protection).</Text> : null}
+        {s.suppressed ? <Text style={F.labelSm}>Detailed results appear once at least {s.minCell} responses are in.</Text> : null}
 
         <View style={{ gap: S.md }}>
           <Button title="Start Survey" icon="assignment-turned-in" onPress={() => go(M.survey)} />

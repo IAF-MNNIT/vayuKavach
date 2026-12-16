@@ -1,10 +1,12 @@
 import React from 'react';
 import { View, Text, ActivityIndicator } from 'react-native';
 import { useData } from '../store/DataContext';
+import { useAuth } from '../store/AuthContext';
 import { C, F, S, R, TONE } from '../theme';
 import { Icon, Button } from './ui';
 
-// Live upload state of a record just submitted on this phone: sending, sent, waiting (offline) or rejected.
+// Live upload state of a record just submitted on this phone: sending, sent, waiting (offline, or the session has
+// ended) or rejected.
 // Mental-health responses leave the phone once the server has them, so "no longer on the phone" means sent.
 export function uploadState(data, sync, kind, id) {
   const r = (data[kind] || []).find(x => x.id === id);
@@ -16,15 +18,18 @@ export function uploadState(data, sync, kind, id) {
 
 const GENERIC_OFFLINE = /^Offline|^Connection lost/;
 
-export default function UploadStatus({ kind, id, anonymous, go }) {
+export default function UploadStatus({ kind, id, go }) {
   const { data, sync } = useData();
+  const { ended, signInAgain } = useAuth();
   const s = uploadState(data, sync, kind, id);
+  if (ended && (s.state === 'offline' || s.state === 'sending')) s.state = 'signin';
   if (s.state === 'gone') return null;
-  const what = anonymous ? 'Your response' : kind === 'accidents' || kind === 'firingReports' ? 'Your report' : 'Your response';
+  const what = kind === 'accidents' || kind === 'firingReports' ? 'Your report' : 'Your response';
   const look = {
-    sending: { tone: TONE.info, title: 'Sending…', body: anonymous ? 'Your response is being sent anonymously.' : 'Sending to the command server.' },
-    sent: { tone: TONE.positive, icon: 'cloud-done', title: anonymous ? 'Your response was sent anonymously' : `${what} was sent to the command server`, body: anonymous ? 'Nothing of it is kept on this phone.' : null },
-    offline: { tone: TONE.warning, icon: 'cloud-off', title: 'Saved on this phone, it will be sent automatically when you are back online', body: sync.message && !GENERIC_OFFLINE.test(sync.message) ? sync.message : (anonymous ? 'It stays only until it is sent, and is then removed from this phone.' : null) },
+    sending: { tone: TONE.info, title: 'Sending…', body: 'Sending to the command server.' },
+    sent: { tone: TONE.positive, icon: 'cloud-done', title: `${what} was sent to the command server`, body: null },
+    offline: { tone: TONE.warning, icon: 'cloud-off', title: 'Saved on this phone, it will be sent automatically when you are back online', body: sync.message && !GENERIC_OFFLINE.test(sync.message) ? sync.message : null },
+    signin: { tone: TONE.warning, icon: 'lock-clock', title: 'Saved on this phone, it will be sent after you sign in again', body: 'Your session has ended.' },
     rejected: { tone: TONE.critical, icon: 'error-outline', title: `The server did not accept ${what.toLowerCase()}`, body: s.reason },
   }[s.state];
   return (
@@ -33,6 +38,7 @@ export default function UploadStatus({ kind, id, anonymous, go }) {
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={[F.labelLg, { color: look.tone.fg }]}>{look.title}</Text>
         {look.body ? <Text style={[F.body, { color: C.text }]}>{look.body}</Text> : null}
+        {s.state === 'signin' ? <Button small title="Sign in" icon="login" variant="secondary" onPress={signInAgain} style={{ alignSelf: 'flex-start', marginTop: 4 }} /> : null}
         {s.state === 'rejected' ? (
           <>
             <Text style={[F.labelSm, { color: C.text }]}>It is kept on this phone. Open Settings to retry or discard it.</Text>

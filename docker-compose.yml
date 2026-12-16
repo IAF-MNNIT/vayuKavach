@@ -1,7 +1,9 @@
-# Vayu Kavach server: the API and its MongoDB database.
+# Vayu Kavach server: the API, the admin portal (vayuKavachAdmin) and the MongoDB database.
 #   Start:   docker compose up -d          Stop: docker compose down
 #   NEVER run "docker compose down -v": -v deletes the volumes, which hold all survey data and photos.
-# Settings and secrets come from the .env file next to this one (copy .env.example, or run scripts/generate-env).
+# Settings and secrets come from the .env file next to this one (run scripts/generate-env, or copy .env.example).
+#
+# Order of starting:  mongo (healthy)  ->  migrate (updates the database layout, then ends)  ->  api (healthy)  ->  portal
 name: vayu-kavach
 
 x-logging: &logging
@@ -9,6 +11,49 @@ x-logging: &logging
   options:
     max-size: "10m"
     max-file: "5"
+
+# What the server and its database migrations have in common: the image, the settings and the restrictions.
+# An empty value means: the default of the server (backend-node/src/config.js, listed in .env.example).
+x-server: &server
+  image: vayu-api:${VAYU_VERSION:-2.0.0}
+  environment:
+    NODE_ENV: production   # not a setting: the fixed test OTP needs docker-compose.testing.yml
+    MONGO_HOST: mongo
+    MONGO_USER: vayu_app
+    MONGO_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
+    MONGODB_DB: vayu
+    JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (32 or more characters) in .env}
+    AUDIT_SECRET: ${AUDIT_SECRET:?Set AUDIT_SECRET (32 or more characters) in .env. An older .env gets the new settings with scripts/generate-env -Update (see INSTALL.md)}
+    API_KEY: ${API_KEY:?Set API_KEY in .env (phones enter it under Settings > Access key)}
+    CORS_ORIGIN: ${CORS_ORIGIN:-}
+    TRUST_PROXY: ${TRUST_PROXY:-0}
+    # the admin API: reached by the portal's container only, which passes the visitor's address on
+    ADMIN_API_HOST: 0.0.0.0
+    ADMIN_API_PORT: "4001"
+    ADMIN_TRUST_PROXY: "1"
+    SUPREME_ADMIN_MOBILE_NUMBER: ${SUPREME_ADMIN_MOBILE_NUMBER:-}
+    SESSION_EXPIRY_SECONDS: ${SESSION_EXPIRY_SECONDS:-}
+    ADMIN_SESSION_EXPIRY_SECONDS: ${ADMIN_SESSION_EXPIRY_SECONDS:-}
+    POLLING_INTERVAL_SECONDS: ${POLLING_INTERVAL_SECONDS:-}
+    OTP_PROVIDER: ${OTP_PROVIDER:-}
+    OTP_FIXED_TEST_MODE: ${OTP_FIXED_TEST_MODE:-}
+    OTP_EXPIRY_SECONDS: ${OTP_EXPIRY_SECONDS:-}
+    OTP_RESEND_SECONDS: ${OTP_RESEND_SECONDS:-}
+    OTP_MAX_ATTEMPTS: ${OTP_MAX_ATTEMPTS:-}
+    OTP_MAX_PER_HOUR: ${OTP_MAX_PER_HOUR:-}
+    OTP_MAX_PER_DAY: ${OTP_MAX_PER_DAY:-}
+    OTP_MAX_PER_IP_PER_MINUTE: ${OTP_MAX_PER_IP_PER_MINUTE:-}
+    OTP_MAX_PER_IP_PER_HOUR: ${OTP_MAX_PER_IP_PER_HOUR:-}
+    SMSC_ENDPOINT: ${SMSC_ENDPOINT:-}
+    SMSC_API_KEY: ${SMSC_API_KEY:-}
+    SMSC_SENDER_ID: ${SMSC_SENDER_ID:-}
+    SMSC_TEMPLATE_ID: ${SMSC_TEMPLATE_ID:-}
+    SMSC_TIMEOUT_MS: ${SMSC_TIMEOUT_MS:-}
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
 
 services:
   mongo:
@@ -23,7 +68,7 @@ services:
       - mongo-data:/data/db
       - mongo-config:/data/configdb
       - ./docker/mongo-init.js:/docker-entrypoint-initdb.d/10-app-user.js:ro
-    # no "ports": the database is never reachable from outside; only the api container talks to it
+    # no "ports": the database is never reachable from outside; only the server's containers talk to it
     networks: [backend]
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--norc", "--eval", "quit(db.adminCommand('ping').ok ? 0 : 1)"]
@@ -34,37 +79,53 @@ services:
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
+  # Runs before every start of the server and ends by itself ("Exited (0)" is its normal state). Migrations that have
+  # been applied are skipped. If one fails, the api is not started: see "docker compose logs migrate".
+  migrate:
+    <<: *server
+    command: ["node", "src/migrate.js"]
+    restart: "no"
+    # it needs no photos: without /data here, each new container would leave a volume without a name behind
+    tmpfs: [/tmp, /data]
+    depends_on:
+      mongo: { condition: service_healthy }
+    healthcheck: { disable: true }
+    networks: [backend]
+
   api:
-    image: vayu-api:${VAYU_VERSION:-1.0.0}
+    <<: *server
     restart: unless-stopped
     depends_on:
-      mongo:
-        condition: service_healthy
-    environment:
-      MONGO_HOST: mongo
-      MONGO_USER: vayu_app
-      MONGO_PASSWORD: ${MONGO_APP_PASSWORD:?Set MONGO_APP_PASSWORD in .env}
-      MONGODB_DB: vayu
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (32 or more characters) in .env}
-      API_KEY: ${API_KEY:?Set API_KEY in .env (phones enter it under Settings > Access key)}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-}
-      CORS_ORIGIN: ${CORS_ORIGIN:-}
-      TRUST_PROXY: ${TRUST_PROXY:-0}
+      mongo: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
     ports:
       - "${PORT:-4000}:4000"
+      # never add 4001 here: that is the admin API, which only the portal's container should reach
     volumes:
       - api-data:/data
-    networks: [backend, frontend]
+    networks: [backend, frontend, admin]
+
+  # The admin portal. Without HTTPS it can be opened on this computer only (http://localhost:8080), because passwords
+  # would otherwise cross the network unprotected. For other computers: docker-compose.https.yml (see INSTALL.md).
+  portal:
+    image: vayu-admin:${VAYU_VERSION:-2.0.0}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-8080}:8080"
+    networks: [admin]
     read_only: true
-    tmpfs:
-      - /tmp
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging: *logging
 
 networks:
   backend:
-    internal: true   # mongo <-> api only, no route to anything else
-  frontend: {}
+    internal: true   # mongo, migrate and api only, no route to anything else
+  frontend: {}       # phones -> api
+  admin: {}          # portal -> api
 
 volumes:
   mongo-data:

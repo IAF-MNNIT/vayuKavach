@@ -1,9 +1,18 @@
-# Development only (not part of the IAF bundle): lets "docker compose up -d --build" build the api image
-# from this repository. Docker Compose reads this file automatically when it is present.
+# Development only (not part of the IAF bundle): lets "docker compose up -d --build" build the two images from this
+# repository. Docker Compose reads this file automatically when it is present, unless COMPOSE_FILE in .env names the
+# files to use.
 services:
   api:
-    build:
+    build: &api-build
       context: .
       dockerfile: Dockerfile
       args:
-        VAYU_VERSION: ${VAYU_VERSION:-1.0.0}
+        VAYU_VERSION: ${VAYU_VERSION:-2.0.0}
+  migrate:
+    build: *api-build   # the same image: Compose builds it once
+  portal:
+    build:
+      context: .
+      dockerfile: docker/portal/Dockerfile
+      args:
+        VAYU_VERSION: ${VAYU_VERSION:-2.0.0}

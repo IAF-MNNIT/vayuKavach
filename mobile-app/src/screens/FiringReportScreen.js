@@ -9,6 +9,7 @@ import { MODULES } from '../modules';
 import { SuccessCheck, useBackGuard } from '../components/motion';
 import { DateTimeField } from '../components/Calendar';
 import { KeyboardScroll } from '../components/KeyboardScroll';
+import UploadStatus from '../components/UploadStatus';
 
 const M = MODULES.firing;
 const R_ = M.schema.report;
@@ -204,7 +205,8 @@ function Done({ done, go }) {
       <ScrollView contentContainerStyle={{ padding: S.lg, gap: S.lg, alignItems: 'center' }}>
         <SuccessCheck />
         <Text style={F.headline}>Incident logged</Text>
-        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. Inadvertent-firing insights have been updated.</Text>
+        <Text style={[F.body, { textAlign: 'center' }]}>Reference <Text style={F.mono}>{done.id}</Text>. It counts in the inadvertent-firing insights as soon as the server has it.</Text>
+        <UploadStatus kind={M.reports} id={done.id} go={go} />
         <Card accent={serious ? C.alert : C.warning} style={{ alignSelf: 'stretch', gap: 4 }}>
           <Text style={F.label}>NEXT STEPS</Text>
           {done.defect !== 'No' ? <Text style={[F.body, { color: C.text }]}>• Keep the weapon aside for armourer inspection{done.defect === 'Yes' ? ' and check other weapons from the same batch' : ''}.</Text> : null}

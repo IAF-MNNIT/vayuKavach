@@ -1,97 +1,131 @@
-// Signed-in session (email + password -> JWT from backend-node).
-// The token and profile are kept in the platform's secure storage (Android Keystore via expo-secure-store;
-// browser storage on the web build). Accounts are never attached to surveys or reports.
-// Once signed in, the app keeps working offline; the session ends only when the server rejects the token
-// (expired after 30 days, password changed or reset elsewhere) or the user logs out.
+// Who is signed in (mobile number + one-time password; rules and messages in authCore.js).
+// The session is kept in the phone's secure storage (Android Keystore via expo-secure-store). In the web build
+// there is no such place, so there it lasts only until the page is reloaded.
+// Accounts are never attached to surveys or reports.
+//
+// After about an hour the server ends the session. The app then asks for a new code, or lets the person keep
+// recording on the phone: nothing is sent or downloaded until someone has signed in again.
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { api, setAuthToken, setAuthLostHandler } from './api';
+import { api, setApiSession, setAuthLostHandler } from './api';
 import { useData } from './DataContext';
+import { normUrl, newChallenge, newSession, readSession, isLive, ended as endedCopy, lossOf } from './authCore';
 
-const K_SESSION = 'iaf.session.v1';
+const K_SESSION = 'iaf.session.v2';
+const K_OLD = 'iaf.session.v1'; // e-mail sign-in of the app versions before 2.0
 const web = Platform.OS === 'web';
-const store = {
-  get: () => (web ? AsyncStorage.getItem(K_SESSION) : SecureStore.getItemAsync(K_SESSION)),
-  set: v => (web ? AsyncStorage.setItem(K_SESSION, v) : SecureStore.setItemAsync(K_SESSION, v)),
-  del: () => (web ? AsyncStorage.removeItem(K_SESSION) : SecureStore.deleteItemAsync(K_SESSION)),
-};
-
-export const COMMANDS = ['WAC', 'SWAC', 'CAC', 'EAC', 'SAC', 'TC', 'MC'];
-export const COMMAND_NAMES = { WAC: 'Western Air Command', SWAC: 'South Western Air Command', CAC: 'Central Air Command', EAC: 'Eastern Air Command', SAC: 'Southern Air Command', TC: 'Training Command', MC: 'Maintenance Command' };
-
-// friendly text for network failures (the server's own messages are already user-facing)
-export function authError(e) {
-  if (!e) return 'Something went wrong';
-  if (e.name === 'AbortError') return 'The server did not respond. Check the server address and your connection.';
-  if (!e.status) return 'Cannot reach the server. Check the server address (tap "Server") and your connection.';
-  if (e.status === 429) return 'Too many attempts. Wait a minute and try again.';
-  if (e.status === 401 && /API key/i.test(e.message)) return 'This server needs an access key (tap "Server").';
-  return e.message;
-}
+const store = web
+  ? { get: async () => null, set: async () => {}, del: async () => {} }
+  : { get: () => SecureStore.getItemAsync(K_SESSION), set: v => SecureStore.setItemAsync(K_SESSION, v), del: () => SecureStore.deleteItemAsync(K_SESSION) };
+const forgetOld = () => (web ? AsyncStorage.removeItem(K_OLD) : SecureStore.deleteItemAsync(K_OLD));
 
 const Ctx = createContext(null);
 export function AuthProvider({ children }) {
-  const { ready: dataReady, settings, doSync, notify } = useData();
-  const [session, setSession] = useState(null); // { token, user }
+  const { ready: dataReady, settings, doSync, onSession, notify } = useData();
+  const [session, setSession] = useState(null);
   const [ready, setReady] = useState(false);
-  const latest = useRef(null); latest.current = { session, settings };
+  const [offline, setOffline] = useState(false); // the session has ended and the person chose to keep recording
+  const [notice, setNotice] = useState(null);    // why the sign-in screen is showing, when there is a reason
+  const restored = useRef(false); // the session comes from storage, so the profile may be out of date
+  const latest = useRef({}); latest.current = { session, settings };
 
-  const persist = useCallback(async s => {
-    setAuthToken(s ? s.token : '');
+  const keep = useCallback(s => {
+    latest.current.session = s;
+    setApiSession(isLive(s) ? s : null);
     setSession(s);
-    try { if (s) await store.set(JSON.stringify(s)); else await store.del(); } catch (e) { /* storage unavailable: session lasts until the app closes */ }
+    (s ? store.set(JSON.stringify(s)) : store.del()).catch(() => { /* storage unavailable: the session lasts until the app closes */ });
   }, []);
+  // the session is over: 'ended' still knows who was signed in, 'out' does not
+  const lose = useCallback((how, why) => {
+    const s = latest.current.session; if (!s) return;
+    setOffline(false); setNotice(why || null);
+    keep(how === 'ended' ? endedCopy(s) : null);
+  }, [keep]);
 
   useEffect(() => {
     (async () => {
-      try {
-        const raw = await store.get();
-        const s = raw ? JSON.parse(raw) : null;
-        if (s && typeof s.token === 'string' && s.user && typeof s.user.id === 'string') { setAuthToken(s.token); setSession(s); }
-      } catch (e) { /* unreadable: sign in again */ }
+      let s = null; try { s = readSession(await store.get()); } catch (e) { /* unreadable: sign in again */ }
+      if (s) { restored.current = true; keep(isLive(s) ? s : endedCopy(s)); }
+      forgetOld().catch(() => {});
       setReady(true);
     })();
-  }, []);
-
-  // the server rejected the session: sign out, or (temporary password) ask for a new password
+  }, [keep]);
   useEffect(() => {
-    setAuthLostHandler(code => {
-      const s = latest.current.session; if (!s) return;
-      if (code === 'PASSWORD_CHANGE_REQUIRED') { persist(Object.assign({}, s, { user: Object.assign({}, s.user, { mustChangePassword: true }) })); return; }
-      persist(null);
-      notify('Your session has ended. Please sign in again.', 'warning');
-    });
+    setAuthLostHandler((code, message) => lose(lossOf(code), code === 'SESSION_EXPIRED' ? null : code === 'ACCOUNT_INACTIVE' ? message : 'You have been signed out. Please sign in again.'));
     return () => setAuthLostHandler(null);
-  }, [persist, notify]);
+  }, [lose]);
 
-  const begin = useCallback(res => persist({ token: res.token, user: res.user }), [persist]);
-  // sync as soon as there is a usable session (app start with a saved one, sign-in, new password)
-  const usable = !!(session && !session.user.mustChangePassword);
-  useEffect(() => { if (dataReady && ready && usable) doSync({ announce: true }); }, [dataReady, ready, usable, session && session.token]);
-  const base = () => latest.current.settings.serverUrl;
-
-  const signup = useCallback(async form => begin(await api.signup(base(), form)), [begin]);
-  const login = useCallback(async (email, password) => begin(await api.login(base(), email.trim(), password)), [begin]);
-  const logout = useCallback(async () => { await persist(null); notify('Signed out', 'info'); }, [persist, notify]);
-  const updateProfile = useCallback(async patch => {
-    const res = await api.updateMe(base(), patch);
-    const s = latest.current.session; await persist(Object.assign({}, s, { user: res.user }));
-    return res.user;
-  }, [persist]);
-  // a new token comes back (older ones, on every device, stop working)
-  const changePassword = useCallback(async (current, next) => begin(await api.changePassword(base(), current, next)), [begin]);
-  // refresh the profile (role, details) when the app starts online; a rejected token signs out via the handler
+  const live = !!(session && session.token);
+  // time is up: noticed by the phone itself, also when the app comes back from the background
   useEffect(() => {
-    if (!ready || !session || !settings.serverUrl) return;
+    if (!live) return undefined;
+    const check = () => { if (!isLive(latest.current.session)) lose('ended'); };
+    const timer = setTimeout(check, Math.max(0, session.expiresAt - Date.now()) + 250);
+    const sub = AppState.addEventListener('change', st => { if (st === 'active') check(); });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, [live, session && session.expiresAt]);
+  // a session belongs to the server that issued it
+  useEffect(() => {
+    if (!dataReady || !live || normUrl(settings.serverUrl) === session.server) return;
+    api.logout(session.server, session.token).catch(() => {});
+    lose('ended', 'The server address has changed. Please sign in again.');
+  }, [dataReady, live, settings.serverUrl]);
+  // regular checks run only while there is a session; a new session sends what is waiting at once
+  useEffect(() => { onSession(live ? session.pollSeconds : 0); }, [live, session && session.pollSeconds]);
+  useEffect(() => { if (dataReady && ready && live) doSync({ announce: true }); }, [dataReady, ready, live, session && session.token]);
+  // a stored session: an administrator may have corrected the profile since
+  useEffect(() => {
+    if (!dataReady || !live || !restored.current) return;
+    restored.current = false;
     api.me(settings.serverUrl).then(r => {
       const s = latest.current.session;
-      if (r && r.user && s && s.user.id === r.user.id && JSON.stringify(r.user) !== JSON.stringify(s.user)) persist(Object.assign({}, s, { user: r.user }));
-    }).catch(() => { /* offline: keep the cached profile */ });
-  }, [ready, session && session.token, settings.serverUrl]);
+      if (r && r.user && isLive(s) && s.user.id === r.user.id && JSON.stringify(r.user) !== JSON.stringify(s.user)) keep(Object.assign({}, s, { user: r.user }));
+    }).catch(() => { /* offline: keep the stored profile */ });
+  }, [dataReady, live]);
 
-  const value = { ready, session, user: session ? session.user : null, signup, login, logout, updateProfile, changePassword };
+  const base = () => latest.current.settings.serverUrl;
+  const begin = useCallback((res, server) => {
+    const s = newSession(res, server, Date.now());
+    setOffline(false); setNotice(null);
+    keep(s);
+  }, [keep]);
+
+  const requestCode = useCallback(async mobile => newChallenge(await api.otpRequest(base(), mobile), mobile, Date.now()), []);
+  // resolves to null when signed in, or to the registration token of a number without an account
+  const verifyCode = useCallback(async (challenge, code) => {
+    const server = base();
+    const res = await api.otpVerify(server, challenge.mobile, challenge.challengeId, code);
+    if (res && res.registrationRequired && typeof res.registrationToken === 'string') return res.registrationToken;
+    begin(res, server);
+    return null;
+  }, [begin]);
+  const register = useCallback(async (registrationToken, details) => {
+    const server = base();
+    begin(await api.register(server, Object.assign({ registrationToken }, details)), server);
+  }, [begin]);
+  const logout = useCallback(() => {
+    const s = latest.current.session;
+    // the server ends the session too; if it cannot be reached, it ends by itself when its time is up
+    if (isLive(s)) api.logout(s.server, s.token).catch(() => {});
+    setOffline(false); setNotice(null);
+    keep(null);
+    notify('Signed out', 'info');
+  }, [keep, notify]);
+  const updateProfile = useCallback(async patch => {
+    if (!isLive(latest.current.session)) throw Object.assign(new Error('Sign in again to change your details.'), { status: 401, code: 'SESSION_EXPIRED' });
+    const res = await api.updateMe(base(), patch);
+    const s = latest.current.session; if (s) keep(Object.assign({}, s, { user: res.user }));
+  }, [keep]);
+
+  const value = {
+    ready, live, user: session ? session.user : null,
+    ended: !!session && !live, // signed in before, but the time is up
+    until: live ? session.expiresAt : 0,
+    offline, workOffline: () => setOffline(true), signInAgain: () => setOffline(false),
+    notice, requestCode, verifyCode, register, logout, updateProfile,
+  };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useAuth = () => useContext(Ctx);

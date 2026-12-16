@@ -1,14 +1,15 @@
 {
   "name": "iaf-backend-node",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Express API bridging the IAF React Native app, MongoDB and the Java analytics engine",
+  "description": "Express API for the IAF React Native app and the vayuKavachAdmin portal: MongoDB and the Java analytics engine",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
+    "migrate": "node src/migrate.js",
+    "supreme-admin": "node src/supremeAdmin.js",
     "reset-data": "node src/server.js --reset-only",
-    "make-admin": "node src/makeAdmin.js",
     "import-json": "node src/importJson.js"
   },
   "engines": {

@@ -7,9 +7,11 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
+import signin from './_signin.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..');
+const { signIn } = signin;
 const BASE = process.env.IAF_API || 'http://localhost:4000';
 const KEY = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '';
 // load the app module as ESM (the app's .js files use import/export)
@@ -135,9 +137,8 @@ ok(!S.validV2({ ok: true }) && !S.validV2(null) && !S.validV2({ ok: true, cursor
 // ---------- live server ----------
 const h = await req('GET', '/api/health');
 ok(h && h.ok === true, 'server healthy');
-const su = await req('POST', '/api/auth/signup', { email: 'appsync-' + RUN + '@example.com', password: 'SyncPassw0rd', name: 'App Sync Test', rank: 'Sergeant', serviceNo: 'A-' + RUN, unit: 'Test Unit', command: 'CAC' });
-TOKEN = su.token;
-ok(!!TOKEN, 'signed up');
+TOKEN = (await signIn(BASE, KEY)).token;
+ok(!!TOKEN, 'signed in');
 
 const A = new Phone('A'), B = new Phone('B'), C = new Phone('C-legacy', true);
 // 1. first sync of three phones with their own records (photos, mental, one invalid record)

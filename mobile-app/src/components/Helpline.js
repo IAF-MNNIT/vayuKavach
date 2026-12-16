@@ -8,11 +8,17 @@ import { HELPLINE, EMERGENCY_NUMBER } from '../brand';
 const TEAL = MOD.mental.color, INK = '#134E4A';
 export const dial = tel => { Linking.openURL('tel:' + tel).catch(() => {}); };
 
-// One tappable button per helpline number (opens the phone's dialer)
+// One tappable button per helpline number (opens the phone's dialer); a number marked `dial: false` is only shown
 export function CallButtons({ solid }) {
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.sm }}>
-      {HELPLINE.numbers.map(n => (
+      {HELPLINE.numbers.map(n => n.dial === false ? (
+        <View key={n.tel} accessible accessibilityLabel={`${HELPLINE.name} ${n.label}`}
+          style={{ flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: S.md, borderRadius: R.lg, borderWidth: 1, borderColor: TEAL, backgroundColor: solid ? TEAL : C.white }}>
+          <Icon name="phone" size={18} color={solid ? C.white : TEAL} />
+          <Text style={[F.labelLg, { color: solid ? C.white : TEAL }]} selectable>{n.label}</Text>
+        </View>
+      ) : (
         <PressableScale key={n.tel} onPress={() => dial(n.tel)} accessibilityLabel={`Call ${HELPLINE.name} ${n.label}`}
           style={{ flexGrow: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: S.md, borderRadius: R.lg, borderWidth: 1, borderColor: TEAL, backgroundColor: solid ? TEAL : C.white }}>
           <Icon name="call" size={18} color={solid ? C.white : TEAL} />

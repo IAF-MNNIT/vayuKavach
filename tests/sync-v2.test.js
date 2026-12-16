@@ -1,8 +1,9 @@
 // Incremental sync (POST /api/v2/sync) convergence test: simulated phones push records and pull changes, and
 // every phone must end up holding exactly the server's shared data (no duplicates, nothing missing).
-// Run against a TEST server (it writes test records).
+// Runs against a TEST server in the fixed one-time-password mode (it writes test records); tests/run-all.js starts one.
 // usage: node tests/sync-v2.test.js [apiKey|-]          (server URL: env IAF_API, default http://localhost:4000)
 const path = require('path');
+const { signIn } = require('./_signin');
 const BASE = process.env.IAF_API || 'http://localhost:4000';
 const KEY = process.argv[2] && process.argv[2] !== '-' ? process.argv[2] : '';
 const DATA = path.join(__dirname, '..', 'backend-node', 'data');
@@ -84,9 +85,7 @@ async function serverSnapshot() {
 const rev = async () => (await req('GET', '/api/rev')).json;
 
 (async () => {
-  const su = await req('POST', '/api/auth/signup', { email: 'synctest-' + RUN + '@example.com', password: 'SyncPassw0rd', name: 'Sync Test', rank: 'Sergeant', serviceNo: 'S-' + RUN, unit: 'Test Unit', command: 'CAC' });
-  TOKEN = su.json && su.json.token ? su.json.token : '';
-  if (!TOKEN) { console.log('Cannot create a test account (' + su.status + ' ' + su.txt.slice(0, 120) + '); stopping.'); process.exit(2); }
+  TOKEN = (await signIn(BASE, KEY)).token;
 
   // 1. input checks: nothing stored, clear 400
   const before = (await rev()).rev;

@@ -7,6 +7,7 @@ import { AppHeader, Card, Button, Icon, KV, tap, Chip, PressableScale } from '..
 import { TextField } from '../components/Form';
 import { KeyboardScroll } from '../components/KeyboardScroll';
 import { useAuth } from '../store/AuthContext';
+import { showMobile, DEFAULT_POLL } from '../store/authCore';
 import { APP_NAME } from '../brand';
 import appJson from '../../app.json';
 
@@ -29,8 +30,8 @@ const validUrl = u => /^https?:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?(\/[^\s]*)?$/.test(
 const EXPORTS = [['surveys', 'Road surveys'], ['accidents', 'Road accidents'], ['firingSurveys', 'Firing surveys'], ['firingReports', 'Firing incidents']];
 
 export default function SettingsScreen({ back, go }) {
-  const { user } = useAuth();
-  const { settings, updateSettings, sync, doSync, testServer, data, pending, mental, rejected, rejectedList, retryRejected, discardRejected, clearDevice, notify } = useData();
+  const { user, until } = useAuth();
+  const { settings, updateSettings, sync, doSync, poll, testServer, data, pending, mental, rejected, rejectedList, retryRejected, discardRejected, clearDevice, notify } = useData();
   const [url, setUrl] = useState(settings.serverUrl);
   const [key, setKey] = useState(settings.apiKey || '');
   const [test, setTest] = useState(null);
@@ -66,7 +67,7 @@ export default function SettingsScreen({ back, go }) {
           <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: C.primaryContainer, alignItems: 'center', justifyContent: 'center' }}><Icon name="person" color={C.primary} /></View>
           <View style={{ flex: 1 }}>
             <Text style={F.labelLg} numberOfLines={1}>{user.rank} {user.name}</Text>
-            <Text style={F.label} numberOfLines={1}>{user.email}{user.role === 'admin' ? ' · Admin' : ''}</Text>
+            <Text style={F.label} numberOfLines={1}>{showMobile(user.mobile)}</Text>
           </View>
           <Text style={[F.labelLg, { color: C.primary }]}>Profile</Text><Icon name="chevron-right" color={C.primary} />
         </PressableScale>
@@ -95,19 +96,24 @@ export default function SettingsScreen({ back, go }) {
                 {h.counts ? <Text style={F.label}>Mental health {plural(h.counts.mentalSurveys, 'response')} · Firing {plural(h.counts.firingSurveys, 'survey')} · {plural(h.counts.firingReports, 'incident')}</Text> : null}
                 {h.java ? <Text style={F.label}>Java engine: {h.java.available ? (h.java.jar ? 'ready ✓' : 'installed, but JAR not built') : 'not found'}</Text> : null}
                 {h.java && h.java.version ? <Text style={F.labelSm}>{h.java.version}</Text> : null}
-                <Text style={F.labelSm}>Access key {h.auth && h.auth.apiKey ? 'required by this server' : 'not required'}</Text>
+                <Text style={F.labelSm}>Access key {h.auth && h.auth.apiKey ? 'required by this server' : 'not required'}{h.version ? ` · server version ${h.version}` : ''}</Text>
+                {!test.otp ? <Text style={[F.label, { color: C.warning }]}>This server is an older version: signing in with a mobile number will not work until it is updated.</Text> : null}
               </View>
             ) : <View style={{ backgroundColor: C.alertContainer, borderRadius: R.md, padding: S.md }}><Text style={[F.labelLg, { color: C.alertDark }]}>Not reachable: {test.error}</Text><Text style={F.labelSm}>Is the server running (docker compose up -d, or npm start in backend-node)? Does the firewall allow its port?</Text></View>
           ) : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={F.labelLg}>Auto-sync every 10 s</Text>
-            <Switch value={settings.autoSync} onValueChange={v => updateSettings({ autoSync: v })} trackColor={{ true: C.primary, false: C.outlineVariant }} thumbColor={C.white} />
+            <View style={{ flex: 1, paddingRight: S.md }}>
+              <Text style={F.labelLg}>Look for new data every {Math.round((poll || DEFAULT_POLL) / 60)} min</Text>
+              <Text style={[F.labelSm, { fontWeight: '400' }]}>While you are signed in. What you submit is sent at once.</Text>
+            </View>
+            <Switch value={settings.autoSync} onValueChange={v => { updateSettings({ autoSync: v }); if (v) setTimeout(() => doSync(), 150); }} trackColor={{ true: C.primary, false: C.outlineVariant }} thumbColor={C.white} />
           </View>
         </Card>
 
         <Card style={{ gap: 2 }}>
           <Text style={[F.title, { marginBottom: S.sm }]}>Status</Text>
           <KV k="Connection" v={sync.status} />
+          <KV k="Signed in until" v={until ? new Date(until).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : 'session ended'} />
           <KV k="Last sync" v={sync.lastSync ? new Date(sync.lastSync).toLocaleTimeString('en-IN') : 'never'} />
           <KV k="Analytics engine" v={sync.java ? 'Java (server)' : 'On-device JS'} />
           <KV k="Road: surveys · accidents" v={`${data.surveys.length} · ${data.accidents.length}`} mono />

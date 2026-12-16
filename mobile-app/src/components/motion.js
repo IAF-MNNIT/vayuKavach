@@ -6,9 +6,10 @@ import Svg, { Defs, LinearGradient, RadialGradient, Stop, Rect, Path } from 'rea
 import { C } from '../theme';
 
 // ---------- Android back-button guard: a screen may handle "back" itself (return true when handled) ----------
-export const backGuard = { current: null };
-export function useBackGuard(fn) {
-  useEffect(() => { backGuard.current = fn; return () => { if (backGuard.current === fn) backGuard.current = null; }; });
+// The sign-in screen can lie over a screen that stays open underneath, so it has a guard of its own (`over`).
+export const backGuard = { current: null, over: null };
+export function useBackGuard(fn, slot = 'current') {
+  useEffect(() => { backGuard[slot] = fn; return () => { if (backGuard[slot] === fn) backGuard[slot] = null; }; });
 }
 
 // ---------- reduce motion ----------
@@ -115,10 +116,12 @@ export function Spin({ duration = 5000, style, children }) {
 }
 // moves children left -> right across `width` (e.g. a car along a road)
 export function Glide({ width = 60, duration = 3000, style, children }) {
+  const reduce = useReduceMotion();
   const a = useLoop(v => Animated.sequence([
     Animated.timing(v, { toValue: 1, duration, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
     Animated.timing(v, { toValue: 0, duration: 0, useNativeDriver: true }),
   ]));
+  if (reduce) return <View style={style}>{children}</View>; // at rest in the middle: the path starts and ends invisible
   return <Animated.View style={[style, { opacity: a.interpolate({ inputRange: [0, 0.1, 0.85, 1], outputRange: [0, 1, 1, 0] }), transform: [{ translateX: a.interpolate({ inputRange: [0, 1], outputRange: [-width / 2, width / 2] }) }] }]}>{children}</Animated.View>;
 }
 

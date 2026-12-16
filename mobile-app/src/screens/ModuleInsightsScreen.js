@@ -2,11 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { ScrollView, View, Text, RefreshControl } from 'react-native';
 import { useData } from '../store/DataContext';
 import { C, F, S, R, DIV, FIRING_SEVERITY_COLOR } from '../theme';
-import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, Badge, PressableScale, SectionTitle } from '../components/ui';
-import { RankedBars, BandBar, Columns } from '../charts';
-import { ChartCard, Kpi, LivePill, Findings, Empty, TrendBadges, MoreButton, RECENT, MONTHS, PERIOD_LABELS, hh, score } from './InsightsScreen';
+import { AppHeader, Card, Icon, Chip, Segmented, Sheet, KV, PressableScale, SectionTitle } from '../components/ui';
+import { RankedBars, Columns } from '../charts';
+import { ChartCard, Kpi, LivePill, Empty, MoreButton, RECENT, MONTHS, PERIOD_LABELS } from './InsightsScreen';
 import { MODULES } from '../modules';
-import { fx, pc } from '../engine/insights';
+import { pc, seriousOf } from '../display';
 import { PERIODS, DOW } from '../engine/accident';
 
 const byCount = list => list.slice().sort((x, y) => y.count - x.count);
@@ -45,8 +45,8 @@ export default function ModuleInsightsScreen({ go, module, params }) {
           // no filters for mental health: comparing a filtered view with the unfiltered one could isolate one person's answers
           <View style={{ backgroundColor: C.white, paddingBottom: S.sm }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.sm, padding: S.md, borderRadius: R.lg, backgroundColor: '#CCFBF1', borderWidth: 1, borderColor: '#99F6E4' }}>
-              <Icon name="verified-user" color="#0F766E" />
-              <Text style={[F.labelSm, { flex: 1, color: '#134E4A' }]}>All responses, all time. Figures update after every {mental.batch} new responses and there are no filters, so no one can be identified.</Text>
+              <Icon name="info-outline" color="#0F766E" />
+              <Text style={[F.labelSm, { flex: 1, color: '#134E4A' }]}>All responses, all time. Figures update after every {mental.batch} new responses.</Text>
             </View>
           </View>
         ) : (
@@ -71,7 +71,7 @@ export default function ModuleInsightsScreen({ go, module, params }) {
         )}
         {tab === 'overview' ? <Overview ins={ins} M={M} schema={schema} setTab={setTab} filtered={nf > 0} mentalEmpty={module === 'mental' ? noSurvey : null} /> : null}
         {tab === 'survey' ? <SurveyTab s={ins.survey} schema={schema} M={M} open={setSheet} filtered={nf > 0} emptyText={noSurvey} /> : null}
-        {tab === 'incident' && M.reports ? <IncidentTab a={ins.incident} M={M} go={go} open={setSheet} dated={!!flt.days} /> : null}
+        {tab === 'incident' && M.reports ? <IncidentTab a={ins.incident} M={M} schema={schema} go={go} open={setSheet} dated={!!flt.days} /> : null}
         {sync.message ? <Text style={[F.labelSm, { textAlign: 'center' }]}>{sync.message}</Text> : null}
       </ScrollView>
       <Sheet visible={!!sheet} onClose={() => setSheet(null)} title={sheet && sheet.title} subtitle={sheet && sheet.subtitle}>{sheet && sheet.body}</Sheet>
@@ -82,45 +82,25 @@ export default function ModuleInsightsScreen({ go, module, params }) {
 // mental health before its first published batch; m is useData().mental (received/published are null until known)
 function mentalNotYet(m) {
   const got = m.received !== null && m.published !== null ? m.received - m.published : 0;
-  return `No figures yet. They are published after every ${m.batch} responses, so no one's answers can be singled out.` +
+  return `No figures yet. They are published after every ${m.batch} responses.` +
     (got > 0 && got < m.batch ? ` ${got} received so far; ${m.batch - got} more needed.` : '');
 }
 
 // ======================= OVERVIEW =======================
 function Overview({ ins, M, schema, setTab, filtered, mentalEmpty }) {
-  const s = ins.survey, a = ins.incident, L = ins.insights, m = schema.meta.module;
-  const defs = schema.analytics.indices || [];
-  const ixs = s.n && !s.suppressed ? (s.indices || []).filter(ix => ix.n && ix.bands) : [];
+  const s = ins.survey, a = ins.incident;
   return (
     <View style={{ gap: S.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Kpi label="Survey responses" value={s.n || 0} icon="fact-check" color={M.color} onPress={() => setTab('survey')} />
         {a ? <Kpi label="Incident reports" value={a.n || 0} icon="report" color={C.alert} onPress={() => setTab('incident')} /> : null}
-        {a && a.n ? <Kpi label="Serious or fatal" value={a.critical} icon="emergency" color={C.alert} sub={`${pc(a.injuryRate)} caused injury`} onPress={() => setTab('incident')} /> : null}
+        {a && a.n ? <Kpi label="Serious or fatal" value={seriousOf(a, schema)} icon="emergency" color={C.alert} onPress={() => setTab('incident')} /> : null}
       </View>
-      {s.suppressed ? <Empty text={`Survey results are hidden until at least ${s.minCell} responses ${filtered ? 'match the filters' : 'are in'} (currently ${s.n}). This protects respondents' anonymity.`} /> : null}
+      {s.suppressed ? <Empty text={`Survey results are hidden until at least ${s.minCell} responses ${filtered ? 'match the filters' : 'are in'} (currently ${s.n}).`} /> : null}
       {!s.n && mentalEmpty ? <Empty text={mentalEmpty} /> : null}
-      {ixs.map(ix => <IndexCard key={ix.id} ix={ix} def={defs.find(d => d.id === ix.id)} M={M} />)}
-      <Findings list={L.cross.concat(L.survey, L.incident)} hide={id => (!!mentalEmpty && id === m + '-s-empty') || ixs.some(ix => id === m + '-ix-' + ix.id)} />
+      {s.n && !s.suppressed ? <Card onPress={() => setTab('survey')} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}><Icon name="assignment" color={M.color} /><Text style={[F.body, { flex: 1, color: C.text }]}>See how people answered each question</Text><Icon name="chevron-right" color={C.outline} /></Card> : null}
+      {a && a.n ? <Card onPress={() => setTab('incident')} style={{ flexDirection: 'row', alignItems: 'center', gap: S.md }}><Icon name="report" color={C.alert} /><Text style={[F.body, { flex: 1, color: C.text }]}>See the incident reports by outcome, weapon, activity and time</Text><Icon name="chevron-right" color={C.outline} /></Card> : null}
     </View>
-  );
-}
-
-// one 0-100 score with its Low / Moderate / High bands; the band limits come from the module schema
-function IndexCard({ ix, def, M }) {
-  const cut = def ? def.bands.map(b => b.max) : [];
-  const ranges = ix.bands.map((b, i) => i === 0 ? `${b.label}: under ${cut[0]}` : i === ix.bands.length - 1 ? `${b.label}: ${cut[i - 1]} and above` : `${b.label}: ${cut[i - 1]} to under ${cut[i]}`);
-  const band = ix.bands[ix.band] || ix.bands[0];
-  return (
-    <ChartCard title={ix.label} sub={`0 to 100 · higher means ${ix.higherMeans} · ${plural(ix.n, 'respondent')}`}
-      note={`Each respondent's answers to ${def ? def.items.length + ' questions' : 'the questions'} behind this score, scaled from 0 to 100. ${cut.length ? ranges.join('. ') + '.' : ''}`}
-      table={{ head: ['Band', 'People', '%'], rows: ix.bands.map(b => [b.label, b.count, pc(b.pct)]) }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: S.md, flexWrap: 'wrap' }}>
-        <Text style={[F.metric, { color: M.color }]}>{score(ix.mean)}<Text style={[F.label, { fontFamily: undefined }]}> /100 average</Text></Text>
-        <Badge text={band.label} tone={band.tone} />
-      </View>
-      <BandBar bands={ix.bands} />
-    </ChartCard>
   );
 }
 
@@ -132,7 +112,7 @@ function SurveyTab({ s, schema, M, open, filtered, emptyText }) {
   const [singlePick, setSingle] = useState(null);
   const single = singlePick && singles.indexOf(singlePick) >= 0 ? singlePick : singles[0];
   if (!s || !s.n) return <Empty text={emptyText} />;
-  if (s.suppressed) return <Empty text={`Results are hidden until at least ${s.minCell} responses ${filtered ? 'match these filters' : 'are in'} (currently ${s.n}). This protects respondents' anonymity.`} />;
+  if (s.suppressed) return <Empty text={`Results are hidden until at least ${s.minCell} responses ${filtered ? 'match these filters' : 'are in'} (currently ${s.n}).`} />;
   const demos = A.demographics.filter(k => s.categorical[k]);
   const D = s.categorical[demos.indexOf(demo) >= 0 ? demo : demos[0]];
   const scaleLabels = sc => schema.scales[sc].points.map(p => p.label);
@@ -162,8 +142,8 @@ function SurveyTab({ s, schema, M, open, filtered, emptyText }) {
       ) : null}
 
       {s.groups.map(g => {
-        // most worrying first; ties keep the engine's order
-        const items = g.order.map((id, k) => ({ it: s.likert[id], k })).sort((x, y) => (y.it.concern - x.it.concern) || (x.k - y.k)).map(e => e.it);
+        // most worrying first; ties keep the order of the questionnaire
+        const items = g.items.map((id, k) => ({ it: s.likert[id], k })).sort((x, y) => (y.it.concern - x.it.concern) || (x.k - y.k)).map(e => e.it);
         return (
           <ChartCard key={g.id} title={g.label} sub="Share of respondents at the worrying end · tap a bar for all answers"
             note={`Counted as worrying: ${g.concernLabel || 'the two answers at the worrying end'}. For positively worded statements, the two answers at the other end count instead.`}
@@ -193,18 +173,12 @@ function SurveyTab({ s, schema, M, open, filtered, emptyText }) {
         );
       })}
 
-      {Object.keys(s.text).filter(k => s.text[k].themes.length).map(k => (
-        <ChartCard key={k} title="Themes in written comments" sub={`${plural(s.text[k].n, 'comment')}, grouped by theme · the comments themselves are not shown`}
-          table={{ head: ['Theme', 'Comments', '%'], rows: s.text[k].themes.map(t => [t.theme, t.count, pc(t.pct)]) }}>
-          <RankedBars items={s.text[k].themes.slice(0, 8).map(t => ({ key: t.theme, label: t.theme, value: t.pct, sub: String(t.count) }))} color={M.color} />
-        </ChartCard>
-      ))}
     </View>
   );
 }
 
 // ======================= INCIDENTS (inadvertent firing) =======================
-function IncidentTab({ a, M, go, open, dated }) {
+function IncidentTab({ a, M, schema, go, open, dated }) {
   const [split, setSplit] = useState('severity');
   const [expanded, setExpanded] = useState(null);
   const [allRecent, setAllRecent] = useState(false);
@@ -217,14 +191,13 @@ function IncidentTab({ a, M, go, open, dated }) {
   const bd = a.breakdowns.find(b => b.field === split);
   const splitData = split === 'severity' || !bd ? a.severity : byCount(bd.items);
   const splitLabel = split === 'severity' || !bd ? 'Outcome' : bd.label;
-  const t = a.temporal, tr = a.trend, rk = a.risk;
+  const t = a.temporal, tr = a.byMonth;
   return (
     <View style={{ gap: S.lg }}>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: S.md }}>
         <Kpi label="Reported incidents" value={a.n} icon="report" color={C.alert} />
-        <Kpi label="Serious or fatal" value={a.critical} icon="emergency" color={C.alert} sub={`${pc(a.injuryRate)} caused injury`} />
+        <Kpi label="Serious or fatal" value={seriousOf(a, schema)} icon="emergency" color={C.alert} />
         <Kpi label="People injured" value={a.casualties} icon="personal-injury" color={C.warning} sub={`${a.rounds} round${a.rounds === 1 ? '' : 's'} fired`} />
-        <Kpi label="Days since last serious" value={tr.daysSinceLastCritical === null ? '–' : tr.daysSinceLastCritical} icon="timer" sub={tr.daysSinceLastCritical === null ? 'none recorded' : undefined} />
       </View>
       <ReportCta go={go} M={M} />
 
@@ -237,35 +210,17 @@ function IncidentTab({ a, M, go, open, dated }) {
         <RankedBars key={split} items={splitData.map(i => ({ key: i.label, label: i.label, value: i.pct, sub: String(i.count), color: split === 'severity' ? FIRING_SEVERITY_COLOR[i.label] : undefined }))} color={M.color} highlight={split === 'severity' ? -1 : 0} />
       </ChartCard>
 
-      {rk ? (
-        <ChartCard title="Clearing drill and injury" sub="Share of incidents that caused an injury · incidents marked Unknown are left out"
-          table={{ head: ['Clearing drill', 'Incidents', 'With injury', '%'], rows: [['When ' + rk.label, rk.nExposed, rk.a, pc(rk.riskExposed)], ['Otherwise', rk.nUnexposed, rk.c, pc(rk.riskUnexposed)]] }}>
-          <RankedBars items={[{ key: 'x', label: 'When ' + rk.label, value: rk.riskExposed, sub: `${rk.a} of ${rk.nExposed}` }, { key: 'u', label: 'Otherwise', value: rk.riskUnexposed, sub: `${rk.c} of ${rk.nUnexposed}` }]} color={M.color} highlight={-1} />
-          <Text style={F.labelSm}>{rk.p < 0.05 ? 'This difference is unlikely to be chance.' : 'There are not enough reports yet to be sure of this difference.'}</Text>
-        </ChartCard>
-      ) : null}
-
-      <ChartCard title="When incidents happen" sub={`Busiest 3 hours: ${hh(t.peakWindow.start)}–${hh(t.peakWindow.end)} · ${pc(t.peakWindow.share)} of incidents`}
+      <ChartCard title="When incidents happen" sub="Reports by part of the day and by day of the week (Indian time)"
         table={{ head: ['Time', 'Incidents'], rows: PERIODS.map((p, i) => [p, t.byPeriod[i]]).concat(DOW.map((d, i) => [d, t.byDow[i]])) }}>
         <Columns values={t.byPeriod} labels={PERIOD_LABELS} height={100} highlight={t.byPeriod.indexOf(Math.max(...t.byPeriod))} unit="incidents" />
         <Text style={F.labelLg}>Day of week</Text>
         <Columns values={t.byDow} labels={DOW} height={90} highlight={t.byDow.indexOf(Math.max(...t.byDow))} unit="incidents" />
-        <Text style={F.labelSm}>After dark (19:00–06:00): {pc(t.darkShare)} of incidents</Text>
       </ChartCard>
 
       <ChartCard title="Incidents per month" sub="Last 6 months"
         table={{ head: ['Month', 'Incidents'], rows: tr.months.map((m, i) => [m, tr.counts[i]]) }}>
         <Columns values={tr.counts} labels={tr.months.map(m => MONTHS[Number(m.slice(5)) - 1])} height={110} highlight={tr.counts.length - 1} unit="incidents" />
-        <TrendBadges tr={tr} />
       </ChartCard>
-
-      {a.themes.length ? (
-        <ChartCard title="What reports describe" sub="Incident descriptions, grouped by theme"
-          table={{ head: ['Theme', 'Reports', '%'], rows: a.themes.map(th => [th.theme, th.count, pc(th.pct)]) }}>
-          <RankedBars items={a.themes.slice(0, 6).map(th => ({ key: th.theme, label: th.theme, value: th.pct, sub: String(th.count) }))} color={M.color} />
-          <Text style={F.labelSm}>{pc(a.reporting.anonymousPct)} reported anonymously · {pc(a.reporting.withPhotoPct)} with a photo{a.reporting.medianLagHours !== null && isFinite(a.reporting.medianLagHours) ? ` · reported after ${fx(a.reporting.medianLagHours, 1)} h (typical)` : ''}</Text>
-        </ChartCard>
-      ) : null}
 
       <SectionTitle title="Recent incident reports" sub="Tap to read in full" />
       {a.recent.slice(0, allRecent ? undefined : RECENT).map(r => (

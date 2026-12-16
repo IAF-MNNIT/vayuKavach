@@ -9,17 +9,18 @@ import java.util.*;
 import static in.gov.iaf.analytics.Json.m;
 
 /**
- * IAF Road-Safety Analytics Engine: command-line entry point.
+ * IAF statistics engine: command-line entry point. Counts how many people gave each answer to each survey question
+ * and how many reports gave each answer, where and when. Nothing is calculated on top of the answers.
  *
  * Usage:
  *   java -jar iaf-analytics.jar --surveys data/surveys.json --accidents data/accidents.json
  *        [--rank all|Officers|Airmen] [--command all|WAC|...] [--days 0|30|90] [--now 2026-11-30T09:00:00Z] [--pretty]
  *   java -jar iaf-analytics.jar --module mental|firing --schema mentalSchema.json --surveys s.json [--reports r.json] [--group all|Officer|...] [--days N]
  *
- * Reads raw JSON arrays and prints a structured insight JSON document to stdout.
+ * Reads raw JSON arrays and prints the counts as one JSON document to stdout.
  */
 public final class Engine {
-    public static final String VERSION = "1.1.0";
+    public static final String VERSION = "2.0.0";
     private static final DateTimeFormatter ISO_MS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     public static long parseTime(String s) {
@@ -43,15 +44,9 @@ public final class Engine {
     }
 
     public static Map<String, Object> analyze(List<Map<String, Object>> surveys, List<Map<String, Object>> accidents, String rank, String command, int days, long now) {
-        Map<String, Object> s = SurveyAnalytics.analyze(surveys, rank, command, days, now);
-        Map<String, Object> a = AccidentAnalytics.analyze(accidents, days, now);
-        List<Map<String, Object>> si = Insights.survey(s), ai = Insights.accident(a), xi = Insights.cross(s, a);
-        List<Map<String, Object>> all = new ArrayList<>(xi); all.addAll(si); all.addAll(ai); Insights.sortIns(all);
         return m("engine", "java", "version", VERSION, "generatedAt", iso(now),
                 "filters", m("rankGroup", rank, "command", command, "days", (double) days, "now", (double) now),
-                "survey", s, "accident", a,
-                "insights", m("survey", new ArrayList<Object>(si), "accident", new ArrayList<Object>(ai), "cross", new ArrayList<Object>(xi),
-                        "top", new ArrayList<Object>(all.subList(0, Math.min(6, all.size())))));
+                "survey", SurveyAnalytics.analyze(surveys, rank, command, days, now), "accident", AccidentAnalytics.analyze(accidents, days, now));
     }
 
     public static void main(String[] args) throws Exception {

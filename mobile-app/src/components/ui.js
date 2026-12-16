@@ -238,7 +238,8 @@ export function Sheet({ visible, onClose, title, subtitle, children }) {
 export function Toast({ toast }) {
   const y = useRef(new Animated.Value(-120)).current;
   useEffect(() => {
-    if (!toast) return;
+    // signing in or out mounts this anew: a notice from before that must not play again
+    if (!toast || Date.now() - toast.id > 3000) return;
     Animated.sequence([
       Animated.spring(y, { toValue: 0, useNativeDriver: true, speed: 16 }),
       Animated.delay(2400),

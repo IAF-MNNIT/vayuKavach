@@ -1,6 +1,7 @@
-# Allow-list: the Docker build sees only these files. Everything else (.env files, local data, keys,
-# the mobile app, node_modules) is never sent to the build and can never end up in the image.
+# Allow-list: the Docker builds see only these files. Everything else (.env files, local data, keys, the rest of the
+# mobile app, node_modules, finished builds) is never sent to a build and can never end up in an image.
 **
+# the server (Dockerfile)
 !analytics-java/src/**
 !backend-node/package.json
 !backend-node/package-lock.json
@@ -10,3 +11,12 @@
 !backend-node/data/firingSchema.json
 !backend-node/data/seedSurveys.json
 !backend-node/data/seedAccidents.json
+# the admin portal (docker/portal/Dockerfile) and the file it shares with the app
+!vayuKavachAdmin/package.json
+!vayuKavachAdmin/package-lock.json
+!vayuKavachAdmin/index.html
+!vayuKavachAdmin/vite.config.js
+!vayuKavachAdmin/public/**
+!vayuKavachAdmin/src/**
+!mobile-app/src/store/authCore.js
+!docker/portal/*.conf
