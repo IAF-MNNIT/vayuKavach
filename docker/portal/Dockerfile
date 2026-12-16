@@ -1,6 +1,6 @@
 # The admin portal's image: vayuKavachAdmin built with Vite and served by nginx, which also passes /api/admin on to
 # the API container. Needs no settings: the pages hold no addresses, keys or other configuration.
-# Build (from the repository root, because the portal shares three files with the app):
+# Build (from the repository root, because the portal shares a file with the app):
 #   docker compose build portal     or:   docker build -f docker/portal/Dockerfile -t vayu-admin:2.0.0 .
 
 # ---- 1. build the pages ----
@@ -8,8 +8,7 @@ FROM node:22.24.0-bookworm-slim AS build
 WORKDIR /build/vayuKavachAdmin
 COPY vayuKavachAdmin/package.json vayuKavachAdmin/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-# shared with the app (@app in vite.config.js), so that both show the same names and check the same rules
-COPY mobile-app/src/plain.js mobile-app/src/display.js /build/mobile-app/src/
+# shared with the app (@app in vite.config.js), so that both check mobile numbers and personal details by the same rules
 COPY mobile-app/src/store/authCore.js /build/mobile-app/src/store/
 COPY vayuKavachAdmin/index.html vayuKavachAdmin/vite.config.js ./
 COPY vayuKavachAdmin/public ./public
